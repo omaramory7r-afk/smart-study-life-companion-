@@ -1,0 +1,66 @@
+name: android-apk
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Stage the web app inside the APK
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html android/app/src/main/assets/index.html
+          ls -l android/app/src/main/assets/index.html
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: Build debug APK
+        run: gradle -p android assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          ls -l android/app/build/outputs/apk/debug/
+          cp android/app/build/outputs/apk/debug/app-debug.apk rafiq-study-app.apk
+          echo "SIZE=$(stat -c%s rafiq-study-app.apk)" >> $GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-study-app-apk
+          path: rafiq-study-app.apk
+          if-no-files-found: error
+
+      - name: Publish a release with the APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apk-$(date -u +%Y%m%d-%H%M%S)"
+          NOTES="Debug APK of the study app, built from index.html at commit $GITHUB_SHA ($(date -u +%Y-%m-%dT%H:%MZ)). Size: $SIZE bytes."
+          gh release create "$TAG" rafiq-study-app.apk --title "Study app APK $TAG" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
+
+      - name: Summary
+        run: |
+          echo "### APK ready" >> $GITHUB_STEP_SUMMARY
+          echo "- tag: $RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
+          echo "- size: $SIZE bytes" >> $GITHUB_STEP_SUMMARY
+          echo "- url: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" >> $GITHUB_STEP_SUMMARY

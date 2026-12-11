@@ -623,7 +623,8 @@ function vSpeak(){
  const noAudio=t=>{say(t);vBtn();vSilent(tok)};
  if(V.srv)return vPlayServer(vChunks(sc.say),tok,next,code=>{
   V.srv=false;
-  say(code==='no_key'?'لا يوجد مفتاح Gemini، ستُعرض الشرائح بدون صوت. أضف المفتاح من الإعدادات لسماع الشرح بصوت Gemini.':'صوت Gemini غير متاح على هذا المفتاح، ستُعرض الشرائح بدون صوت.');
+  if(!has)return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');
+  say(code==='no_key'?'لا يوجد مفتاح Gemini، سيُستخدم صوت الجهاز.':'صوت Gemini غير متاح على هذا المفتاح، سيُستخدم صوت الجهاز.');
   vSpeak();
  });
  if(!has)return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');
@@ -1203,6 +1204,12 @@ if(lang!=='ar'){loadD();applyAll()}
  sample.limits=async()=>({images:false});
  const downloads={save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:'text/plain;charset=utf-8'});
+  if(window.RafiqAndroid&&window.RafiqAndroid.saveFile){
+   const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>{const r=String(fr.result||'');ok(r.slice(r.indexOf(',')+1))};fr.onerror=no;fr.readAsDataURL(blob)});
+   const res=String(window.RafiqAndroid.saveFile(filename,blob.type||'application/octet-stream',b64));
+   if(res.indexOf('ok')!==0)throw Object.assign(new Error('save'),{code:'save_failed'});
+   return{saved:true};
+  }
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();
   setTimeout(()=>{try{URL.revokeObjectURL(a.href)}catch(e){}a.remove()},120000);return{saved:true}}};
  window.claude={use:async n=>n==='sample'?sample:n==='downloads'?downloads:null};
