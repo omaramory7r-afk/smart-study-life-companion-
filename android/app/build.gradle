@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def ksFile = rootProject.file('keystore/rafiq.jks')
+def ksReady = ksFile.exists()
+
 android {
     namespace 'com.omaramory.rafiq'
     compileSdk 34
@@ -14,9 +17,28 @@ android {
         versionName "1.2"
     }
 
+    signingConfigs {
+        if (ksReady) {
+            stable {
+                storeFile ksFile
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'rafiq'
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (ksReady) {
+                signingConfig signingConfigs.stable
+            }
+        }
         release {
             minifyEnabled false
+            if (ksReady) {
+                signingConfig signingConfigs.stable
+            }
         }
     }
 
