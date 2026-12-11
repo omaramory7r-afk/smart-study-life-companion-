@@ -40,6 +40,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private final java.util.Map<String, File> ttsFiles = new java.util.concurrent.ConcurrentHashMap<String, File>();
+    private final java.util.Map<String, String> ttsOut = new java.util.concurrent.ConcurrentHashMap<String, String>();
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -238,6 +240,23 @@ public class MainActivity extends Activity {
 
                     @Override
                     public void onDone(String id) {
+                        File f = ttsFiles.remove(id);
+                        if (f != null) {
+                            String b64 = "";
+                            try {
+                                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                                byte[] buf = new byte[(int) f.length()];
+                                int off = 0, r;
+                                while (off < buf.length && (r = in.read(buf, off, buf.length - off)) > 0) off += r;
+                                in.close();
+                                b64 = Base64.encodeToString(buf, Base64.NO_WRAP);
+                            } catch (Exception e) {
+                                b64 = "";
+                            }
+                            try { f.delete(); } catch (Exception e) {}
+                            ttsOut.put(id, b64);
+                            return;
+                        }
                         notifySpoken();
                     }
 
@@ -362,6 +381,33 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public String ttsToFile(String text, String lang, String id) {
+            try {
+                if (tts == null || !ttsReady || text == null || text.trim().isEmpty() || id == null) return "error";
+                try { tts.setLanguage(localeOf(lang)); } catch (Exception e) {}
+                File f = new File(getCacheDir(), "synth_" + id + ".wav");
+                ttsFiles.put(id, f);
+                ttsOut.remove(id);
+                Bundle p = new Bundle();
+                int r = tts.synthesizeToFile(text, p, f, id);
+                if (r != TextToSpeech.SUCCESS) {
+                    ttsFiles.remove(id);
+                    return "error";
+                }
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String ttsTake(String id) {
+            if (id == null) return "";
+            String v = ttsOut.remove(id);
+            return v == null ? "" : v;
         }
 
         @JavascriptInterface

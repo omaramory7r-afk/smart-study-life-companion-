@@ -765,8 +765,34 @@ async function vVideo(btn){
   try{
    ac=new AC();
    try{await Promise.race([ac.resume(),new Promise(r=>setTimeout(r,1500))])}catch(e){}
+   /* صوت الشرح: يُولَّد داخل أندرويد كملف WAV (بلا مفتاح ولا إنترنت)، وإن لم يتوفر نعود إلى Gemini */
+   const nat=(window.RafiqAndroid&&window.RafiqAndroid.ttsToFile)?window.RafiqAndroid:null;
+   if(nat){
+    let okAll=true;
+    for(let i=0;i<slides.length;i++){
+     const text=slides[i].say||slides[i].b||'';
+     if(!text){bufs.push([]);continue}
+     btn.textContent=PT('تجهيز الصوت')+' '+Math.round(100*i/slides.length)+'%';
+     const id='a'+Date.now().toString(36)+'_'+i;
+     let b64='';
+     try{
+      if(String(nat.ttsToFile(text,V.lang||'ar-EG',id))!=='ok'){okAll=false;break}
+      for(let k=0;k<300&&!b64;k++){
+       await new Promise(r=>setTimeout(r,120));
+       b64=String(nat.ttsTake(id)||'');
+      }
+     }catch(e){okAll=false;break}
+     if(!b64){okAll=false;break}
+     try{
+      const bin=atob(b64),u8=new Uint8Array(bin.length);
+      for(let j=0;j<bin.length;j++)u8[j]=bin.charCodeAt(j);
+      bufs.push([await ac.decodeAudioData(u8.buffer)]);
+     }catch(e){okAll=false;break}
+    }
+    if(!okAll)bufs.length=0;
+   }
    let ttsFail=null;
-   for(let i=0;i<slides.length&&!ttsFail;i++){
+   if(!bufs.length)for(let i=0;i<slides.length&&!ttsFail;i++){
     const arr=[];const chunks=vChunks(slides[i].say||slides[i].b||'');
     for(let k=0;k<chunks.length;k++){
      btn.textContent=PT('تجهيز الصوت')+' '+Math.round(100*i/slides.length)+'%';
@@ -894,6 +920,24 @@ async function vVideo(btn){
    const blob=new Blob(chunks,{type:type});
    return {blob:blob,type:type,dur:await probe(blob)};
   };
+  /* يمزج تعليق كل شريحة في مسار واحد على خط زمن العرض */
+  const mixAudio=(bs,ds)=>{
+   const RATE=48000,total=ds.reduce((a,b)=>a+b,0);
+   const out=new Float32Array(Math.max(1,Math.ceil(total/1000*RATE)));
+   let t=0;
+   for(let i=0;i<bs.length;i++){
+    const b=bs[i]&&bs[i][0];
+    if(b){
+     const ch=b.getChannelData(0),step=b.sampleRate/RATE,off=Math.round(t/1000*RATE);
+     for(let k=0;k<ch.length;k++){
+      const pos=off+Math.round(k/step);
+      if(pos>=0&&pos<out.length)out[pos]+=ch[k];
+     }
+    }
+    t+=ds[i];
+   }
+   return out;
+  };
   /* المسار الأساسي: ترميز بلا زمن حقيقي عبر WebCodecs داخل عامل (worker).
      الكانفس والرسم يحدثان داخل العامل، فلا حاجة لإبقاء الشاشة مفتوحة ولا لإطارات متحركة. */
   const offline=async()=>{
@@ -917,14 +961,15 @@ async function vVideo(btn){
      done(bad,Object.assign(new Error(m.msg||'encode'),{code:'offline'}));
     };
     w.onerror=()=>done(bad,Object.assign(new Error('worker'),{code:'offline'}));
-    w.postMessage({type:'start',slides:slides.map(sc=>({t:sc.t||'',b:sc.b||'',x:sc.x||''})),durs:durs,rtl:rtl,F:F,exLabel:PT('مثال'),bitrate:3000000});
+    const aud=hasAudio?{rate:48000,data:mixAudio(bufs,durs)}:null;
+    w.postMessage({type:'start',slides:slides.map(sc=>({t:sc.t||'',b:sc.b||'',x:sc.x||''})),durs:durs,rtl:rtl,F:F,exLabel:PT('مثال'),bitrate:3000000,audio:aud},aud?[aud.data.buffer]:[]);
    });
   };
   /* webm أولًا في المسار الاحتياطي: مسجّل mp4 على أندرويد يقطع الملف أحيانًا قبل نهاية الشرائح */
   const MIMES=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'];
   let res=null,chk={state:'unknown'};
   /* الصوت المسجَّل يحتاج زمنًا حقيقيًا، فنستخدم المسجّل عند وجود تعليق صوتي فقط */
-  if(!hasAudio){
+  {
    try{
     res=await offline();
     /* إثبات أن الشرائح تختلف يُؤخذ من الكانفس نفسه داخل العامل، فملف mp4 لا يُبحث فيه بالموضع */
@@ -3392,13 +3437,27 @@ self.onmessage = function(ev){
         try{ var s = await VideoEncoder.isConfigSupported(c); if(s && s.supported) cfg = s.config }catch(e){}
       }
       if(!cfg) throw new Error('codec');
-      var muxer = new Mp4Muxer.Muxer({
+      var audio = d.audio || null, aenc = null;
+      var mopts = {
         target: new Mp4Muxer.ArrayBufferTarget(),
         video: { codec: 'avc', width: W, height: H, frameRate: FPS },
         fastStart: 'in-memory',
         firstTimestampBehavior: 'offset'
-      });
-      var encErr = null;
+      };
+      if (audio) {
+        if (typeof AudioEncoder === 'undefined') throw new Error('codec');
+        var acfg = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 48000 };
+        var asup = await AudioEncoder.isConfigSupported(acfg);
+        if (!asup || !asup.supported) throw new Error('codec');
+        mopts.audio = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1 };
+        aenc = new AudioEncoder({
+          output: function(ch, meta){ try { muxer.addAudioChunk(ch, meta) } catch(e){ encErrA = e } },
+          error: function(e){ encErrA = e }
+        });
+        aenc.configure(asup.config);
+      }
+      var muxer = new Mp4Muxer.Muxer(mopts);
+      var encErr = null, encErrA = null;
       var enc = new VideoEncoder({
         output: function(chunk, meta){ try{ muxer.addVideoChunk(chunk, meta) }catch(e){ encErr = e } },
         error: function(e){ encErr = e }
@@ -3438,6 +3497,20 @@ self.onmessage = function(ev){
       }
       await enc.flush();
       enc.close();
+      if (aenc) {
+        var ad = audio.data, FR = 960, L = ad.length;
+        for (var o = 0; o < L; o += FR) {
+          if (encErrA) throw encErrA;
+          var part = new Float32Array(FR);
+          part.set(ad.subarray(o, Math.min(L, o + FR)));
+          var adata = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: FR, numberOfChannels: 1, timestamp: Math.round(o / 48000 * 1e6), data: part });
+          aenc.encode(adata);
+          adata.close();
+          if (aenc.encodeQueueSize > 24) await new Promise(function(r){ setTimeout(r, 2) });
+        }
+        await aenc.flush();
+        aenc.close();
+      }
       muxer.finalize();
       var buf = muxer.target.buffer;
       var diffs = [], minPix = 1e9;
