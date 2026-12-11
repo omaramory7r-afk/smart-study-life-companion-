@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+        Notifier.ensureChannel(this);
         initTts();
     }
 
@@ -130,6 +131,64 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public String notify(String title, String body) {
+            try {
+                Notifier.post(MainActivity.this, System.currentTimeMillis(), title, body);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String notifyState() {
+            try {
+                return Notifier.allowed(MainActivity.this) ? "granted" : "ask";
+            } catch (Exception e) {
+                return "ask";
+            }
+        }
+
+        @JavascriptInterface
+        public String requestNotifyPermission() {
+            try {
+                Notifier.ensureChannel(MainActivity.this);
+                if (Notifier.allowed(MainActivity.this)) {
+                    return "granted";
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1001);
+                        }
+                    });
+                    return "asked";
+                }
+                return Notifier.allowed(MainActivity.this) ? "granted" : "denied";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String scheduleReminder(long id, String title, String body, long atMillis) {
+            try {
+                Reminders.schedule(MainActivity.this, id, title, body, atMillis);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelReminder(long id) {
+            try {
+                Reminders.cancel(MainActivity.this, id);
+            } catch (Exception ignored) {
+            }
+        }
+
         @JavascriptInterface
         public String ttsSpeak(String text, String lang, float rate) {
             if (tts == null || !ttsReady) {
@@ -206,6 +265,21 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "error: " + e.getMessage();
             }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == 1001) {
+            final String state = (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) ? "granted" : "denied";
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (web != null) {
+                        web.evaluateJavascript("window.__notifyPerm&&window.__notifyPerm('" + state + "')", null);
+                    }
+                }
+            });
         }
     }
 

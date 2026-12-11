@@ -334,7 +334,8 @@ let place=store.get('place',{n:CITIES[0][0],lat:CITIES[0][1],lng:CITIES[0][2]});
 /* ---------- عام ---------- */
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',6000)}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=528;g.gain.setValueAtTime(0,c.currentTime);g.gain.linearRampToValueAtTime(.12,c.currentTime+.4);g.gain.linearRampToValueAtTime(0,c.currentTime+2);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+2)}catch(e){}}
-function notify(t,b,quiet){toast(t+' — '+b);if(quiet)beep();try{if(window.Notification&&Notification.permission==='granted')new Notification(t,{body:b,silent:true})}catch(e){}}
+function vNotif(){try{return (window.RafiqAndroid&&window.RafiqAndroid.notify)?window.RafiqAndroid:null}catch(e){return null}}
+function notify(t,b,quiet,noTray){toast(t+' — '+b);if(quiet)beep();try{if(window.Notification&&Notification.permission==='granted'){new Notification(t,{body:b,silent:true});return}}catch(e){}if(!window.Notification&&!noTray){const n=vNotif();if(n)try{n.notify(t,b)}catch(e){}}}
 const mins=t=>{const [h,m]=t.split(':');return +h*60+ +m},hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.sec').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');scrollTo(0,0)});
 async function ai(prompt){const s=window.claude&&await claude.use('sample');if(!s)throw{code:'unavailable',message:'أضف مفتاح Gemini من الإعدادات أولًا.'};return s.json(prompt)}
@@ -345,7 +346,15 @@ const MOT=['ابدأ بخمس دقائق فقط، فالبداية الصغير�
 let mi=Math.floor(Date.now()/864e5)%MOT.length;
 const showMot=()=>$('#mot').textContent=MOT[mi];$('#motN').onclick=()=>{mi=(mi+1)%MOT.length;showMot()};showMot();
 $('#today').textContent=new Date().toLocaleDateString('ar',{weekday:'long',day:'numeric',month:'long'});
-$('#notifBtn').onclick=async()=>{try{const r=await Notification.requestPermission();toast(r==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات')}catch(e){toast('المتصفح لا يدعم الإشعارات هنا')}};
+$('#notifBtn').onclick=async()=>{
+  if(!window.Notification){
+   const n=vNotif();
+   if(n&&n.requestNotifyPermission){let st='error';try{st=String(n.requestNotifyPermission())}catch(e){}
+    toast(st==='granted'?'تم تفعيل الإشعارات':st==='asked'?'سيظهر طلب الإذن الآن، اضغط «السماح»':'لم يتم تفعيل الإشعارات');return}
+   toast('المتصفح لا يدعم الإشعارات هنا');return
+  }
+  try{const r=await Notification.requestPermission();toast(r==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات')}catch(e){toast('المتصفح لا يدعم الإشعارات هنا')}};
+ window.__notifyPerm=st=>toast(st==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات');
 function todayList(){const n=new Date(),k=n.toDateString();const a=plan.filter(b=>b.d===n.getDay()).map(b=>({t:b.start,x:hm(b.start)+' · '+b.sub+bookNote(b.sub)}));
  evs.filter(e=>new Date(e.at).toDateString()===k).forEach(e=>{const d=new Date(e.at);a.push({t:d.getHours()*60+d.getMinutes(),x:hm(d.getHours()*60+d.getMinutes())+' · '+e.n})});
  a.sort((x,y)=>x.t-y.t);$('#todayList').innerHTML=a.length?a.map(i=>`<div class="item">${esc(i.x)}</div>`).join(''):'<div class="mut">لا مهام اليوم. أضف موادك من تبويب الجدول.</div>'}
@@ -364,7 +373,16 @@ function renderLists(){
  $('#evL').innerHTML=evs.map((e,i)=>`<div class="item"><span>${esc(e.n)} <span class="mut">${new Date(e.at).toLocaleString(document.documentElement.lang||'ar',{dateStyle:'medium',timeStyle:'short'})}</span></span><button class="ghost sm" onclick="evs.splice(${i},1);save()">حذف</button></div>`).join('');
  let h='';for(let d=0;d<7;d++){const L=plan.filter(b=>b.d===d);if(L.length)h+=`<div class="card"><h3>${DAYS[d]}</h3>`+L.map(b=>`<div class="item"><span>${hm(b.start)}–${hm(b.end)}</span><b>${esc(b.sub)}</b></div>`).join('')+'</div>'}
  $('#planV').innerHTML=h;todayList()}
-function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);renderLists()}
+function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
+function syncAlarms(){
+ const n=vAlarm();if(!n)return;
+ const want=evs.filter(e=>e.at>Date.now()).map(e=>e.id);
+ const done=store.get('almSched',[]).filter(id=>want.indexOf(id)>=0);
+ store.get('almSched',[]).filter(id=>want.indexOf(id)<0).forEach(id=>{try{n.cancelReminder(id)}catch(e){}});
+ want.filter(id=>done.indexOf(id)<0).forEach(id=>{const e=evs.find(x=>x.id===id);if(!e)return;try{n.scheduleReminder(id,'بعد 10 دقائق',e.n,Math.max(Date.now()+1000,e.at-600000))}catch(err){}});
+ store.set('almSched',want);
+}
+function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);renderLists();try{syncAlarms()}catch(e){}}
 $('#sAdd').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;subs.push({n,w:+$('#sw').value});$('#sn').value='';save()};
 $('#fAdd').onclick=()=>{const f=$('#ff').value,t=$('#ft').value;if(!f||!t||mins(t)-mins(f)<45)return toast('الفترة يجب ألا تقل عن 45 دقيقة');slots.push({d:+$('#fd').value,from:f,to:t});save()};
 $('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;evs.push({id:Date.now(),n,at:new Date(a).getTime()});$('#en').value='';save()};
@@ -378,7 +396,7 @@ $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف ما�
 const fired=new Set();
 function check(){const n=new Date(),nm=n.getHours()*60+n.getMinutes(),k=n.toDateString();
  plan.forEach(b=>{const df=b.start-nm,id=k+b.d+b.start;if(b.d===n.getDay()&&df>0&&df<=10&&!fired.has(id)){fired.add(id);notify('بعد 10 دقائق',b.sub,1)}});
- evs.forEach(e=>{const df=e.at-Date.now();if(df>0&&df<=6e5&&!fired.has(e.id)){fired.add(e.id);notify('بعد 10 دقائق',e.n,1)}});
+ evs.forEach(e=>{const df=e.at-Date.now();if(df>0&&df<=6e5&&!fired.has(e.id)){fired.add(e.id);notify('بعد 10 دقائق',e.n,1,!!vAlarm())}});
  const t=times(n);PN.forEach((p,i)=>{if(i===1||isNaN(t[i]))return;const id=k+'p'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify('حان وقت الصلاة',p,1)}});if(store.get('adhR',true))[[1,'أذكار الصباح'],[3,'أذكار المساء']].forEach(([i,ttl])=>{if(isNaN(t[i]))return;const id=k+'a'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify(ttl,'لا تنسَ أذكارك',1)}})}
 
 /* ---------- الصلاة ---------- */
@@ -963,6 +981,7 @@ renderNb();renderContinue();
 /* ---------- تشغيل ---------- */
 renderLists();renderPray();draw();check();
 setInterval(()=>{renderPray();check()},15000);
+try{syncAlarms()}catch(e){}
 
 /* ---------- الأذكار ---------- */
 const ADH=[
