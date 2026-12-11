@@ -8,6 +8,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
@@ -21,10 +23,13 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
 
     private WebView web;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -58,6 +63,58 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+        initTts();
+    }
+
+    private void initTts() {
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+            public void onInit(int status) {
+                if (status != TextToSpeech.SUCCESS || tts == null) {
+                    return;
+                }
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String id) {
+                    }
+
+                    @Override
+                    public void onDone(String id) {
+                        notifySpoken();
+                    }
+
+                    @Override
+                    public void onError(String id) {
+                        notifySpoken();
+                    }
+
+                    @Override
+                    public void onStop(String id, boolean interrupted) {
+                        notifySpoken();
+                    }
+                });
+                ttsReady = true;
+            }
+        });
+    }
+
+    private void notifySpoken() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript("window.__ttsDone&&window.__ttsDone()", null);
+                }
+            }
+        });
+    }
+
+    private Locale localeOf(String lang) {
+        String s = (lang == null || lang.isEmpty()) ? "ar-EG" : lang;
+        s = s.replace('_', '-');
+        String[] parts = s.split("-");
+        if (parts.length > 1) {
+            return new Locale(parts[0], parts[1]);
+        }
+        return new Locale(parts[0]);
     }
 
     private boolean openOutside(Uri uri) {
@@ -73,6 +130,39 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public String ttsSpeak(String text, String lang, float rate) {
+            if (tts == null || !ttsReady) {
+                return "notready";
+            }
+            try {
+                int avail = tts.setLanguage(localeOf(lang));
+                if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.setLanguage(Locale.getDefault());
+                }
+                tts.setSpeechRate(rate > 0 ? rate : 1.0f);
+                int r = tts.speak(text == null ? "" : text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
+                return r == TextToSpeech.SUCCESS ? "ok" : "error";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public void ttsStop() {
+            try {
+                if (tts != null) {
+                    tts.stop();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public boolean ttsReady() {
+            return ttsReady;
+        }
+
         @JavascriptInterface
         public String saveFile(String name, String mime, String base64) {
             try {
@@ -133,6 +223,14 @@ public class MainActivity extends Activity {
         if (web != null) {
             web.destroy();
             web = null;
+        }
+        if (tts != null) {
+            try {
+                tts.stop();
+                tts.shutdown();
+            } catch (Exception ignored) {
+            }
+            tts = null;
         }
         super.onDestroy();
     }

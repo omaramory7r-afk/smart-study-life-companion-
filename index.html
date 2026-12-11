@@ -597,7 +597,7 @@ function vShow(){const s=V.S[V.i];$('#v_t').textContent=s.t;$('#v_b').textConten
  $('#v_c').textContent=(V.i+1)+' / '+V.S.length;$('#v_p').style.width=Math.round((V.i+1)/V.S.length*100)+'%';
  const w=$('.vwrap');w.style.animation='none';void w.offsetWidth;w.style.animation='';w.scrollTop=0}
 const vBtn=()=>{$('#v_play').textContent=V.playing?'⏸':'▶'};
-function vStop(){V.tok++;try{speechSynthesis.cancel()}catch(e){}try{if(V.audio){V.audio.onended=null;V.audio.pause()}}catch(e){}}
+function vStop(){V.tok++;try{speechSynthesis.cancel()}catch(e){}try{if(vNative())vNative().ttsStop()}catch(e){}try{if(V.audio){V.audio.onended=null;V.audio.pause()}}catch(e){}}
 function vVoice(){try{const vs=speechSynthesis.getVoices();return vs.length?(vs.find(v=>v.lang.replace('_','-').toLowerCase().startsWith(V.lang.slice(0,2)))||null):undefined}catch(e){return null}}
 function inApp(){return /(wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|GSA\/)/i.test(navigator.userAgent||'')}
 function vSilent(tok){
@@ -613,6 +613,22 @@ function vSilent(tok){
  };
  step();
 }
+let ttsWait=null;
+window.__ttsDone=()=>{const f=ttsWait;ttsWait=null;if(f)try{f()}catch(e){}};
+function vNative(){try{return (window.RafiqAndroid&&window.RafiqAndroid.ttsSpeak)?window.RafiqAndroid:null}catch(e){return null}}
+function vSpeakNative(tok,sc,next,say){
+ const ch=vChunks(sc.say);let k=0,tries=0;
+ const step=()=>{
+  if(tok!==V.tok||!V.playing)return;
+  if(k>=ch.length)return next();
+  let r='error';
+  try{r=String(vNative().ttsSpeak(ch[k],V.lang,V.rate))}catch(e){r='error'}
+  if(r==='notready'){if(++tries<40)return setTimeout(step,250);say('محرّك الصوت على الجهاز لم يجهز بعد، ستُعرض الشرائح مكتوبة.');return vSilent(tok)}
+  if(r!=='ok'){say('تعذّر تشغيل صوت الجهاز داخل التطبيق، ستُعرض الشرائح مكتوبة.');return vSilent(tok)}
+  k++;tries=0;ttsWait=step;
+ };
+ step();
+}
 function vSpeak(){
  vStop();if(!V.playing)return;
  const tok=V.tok,sc=V.S[V.i];
@@ -623,12 +639,12 @@ function vSpeak(){
  const noAudio=t=>{say(t);vBtn();vSilent(tok)};
  if(V.srv)return vPlayServer(vChunks(sc.say),tok,next,code=>{
   V.srv=false;
-  if(!has)return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');
+  if(!has){if(vNative())return vSpeakNative(tok,sc,next,say);return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');}
   say(code==='no_key'?'لا يوجد مفتاح Gemini، سيُستخدم صوت الجهاز.':'صوت Gemini غير متاح على هذا المفتاح، سيُستخدم صوت الجهاز.');
   vSpeak();
  });
- if(!has)return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');
- if(vo===null)return noAudio('لا يوجد صوت عربي على جهازك، ستُعرض الشرائح بدون صوت. أضف مفتاح Gemini لسماع الشرح.');
+ if(!has){if(vNative())return vSpeakNative(tok,sc,next,say);return noAudio(inApp()?'هذا المتصفح داخل تطبيق ولا يشغّل صوت الجهاز. افتح الرابط في Chrome، أو أضف مفتاح Gemini ليقرأ الشرح بصوت Gemini.':'هذا المتصفح لا يشغّل صوت الجهاز. أضف مفتاح Gemini من الإعدادات ليقرأ الشرح بصوت Gemini، أو افتح التطبيق في Chrome.');}
+ if(vo===null){if(vNative())return vSpeakNative(tok,sc,next,say);return noAudio('لا يوجد صوت عربي على جهازك، ستُعرض الشرائح بدون صوت. أضف مفتاح Gemini لسماع الشرح.');}
  const ch=vChunks(sc.say);let k=0;
  const step=()=>{if(tok!==V.tok||!V.playing)return;if(k>=ch.length)return next();
   const u=new SpeechSynthesisUtterance(ch[k++]);u.lang=V.lang;u.rate=V.rate;if(vo)u.voice=vo;let st=false;u.onstart=()=>{st=true};u.onend=step;
