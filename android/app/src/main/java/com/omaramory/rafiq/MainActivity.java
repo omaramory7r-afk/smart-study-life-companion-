@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     private volatile boolean ttsReady = false;
     private final java.util.Map<String, File> ttsFiles = new java.util.concurrent.ConcurrentHashMap<String, File>();
     private final java.util.Map<String, String> ttsOut = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private final java.util.Map<String, OutputStream> outStreams = new java.util.concurrent.ConcurrentHashMap<String, OutputStream>();
+    private final java.util.Map<String, Uri> outUris = new java.util.concurrent.ConcurrentHashMap<String, Uri>();
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -413,6 +415,66 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean ttsReady() {
             return ttsReady;
+        }
+
+        /* حفظ الملفات الكبيرة على أجزاء: لا نمرّر الفيديو كله كنص واحد */
+        @JavascriptInterface
+        public String fileBegin(String name, String mime) {
+            try {
+                String safe = (name == null || name.trim().isEmpty()) ? "lumen-file" : name.replaceAll("[/\\\\:*?\"<>|]", "_");
+                String type = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
+                String id = "f" + System.currentTimeMillis();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    cv.put(MediaStore.Downloads.MIME_TYPE, type);
+                    cv.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri item = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (item == null) return "error";
+                    OutputStream out = getContentResolver().openOutputStream(item);
+                    if (out == null) return "error";
+                    outStreams.put(id, out);
+                    outUris.put(id, item);
+                } else {
+                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    if (!dir.exists()) dir.mkdirs();
+                    outStreams.put(id, new FileOutputStream(new File(dir, safe)));
+                }
+                return "ok:" + id;
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String fileAppend(String id, String base64) {
+            try {
+                OutputStream out = outStreams.get(id);
+                if (out == null || base64 == null) return "error";
+                out.write(Base64.decode(base64, Base64.DEFAULT));
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String fileFinish(String id) {
+            try {
+                OutputStream out = outStreams.remove(id);
+                if (out == null) return "error";
+                out.flush();
+                out.close();
+                Uri item = outUris.remove(id);
+                if (item != null) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(item, cv, null, null);
+                }
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
         }
 
         @JavascriptInterface
