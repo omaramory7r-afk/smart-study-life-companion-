@@ -75,7 +75,7 @@ jobs:
         run: |
           TAG="apk-$(date -u +%Y%m%d-%H%M%S)"
           NOTES="Signed APK of the study app, built from index.html at commit $GITHUB_SHA ($(date -u +%Y-%m-%dT%H:%MZ)). Size: $SIZE bytes. SHA-256: $SHA. Certificate SHA-256: $CERT."
-          gh release create "$TAG" rafiq-study-app.apk --title "Study app APK $TAG" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          gh release create "$TAG" rafiq-study-app.apk --title "Lumen $TAG" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
 
       - name: Summary
