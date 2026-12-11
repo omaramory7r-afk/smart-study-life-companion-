@@ -24,7 +24,7 @@ final class Notifier {
         if (nm == null) {
             return;
         }
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "تذكيرات رفيق الدراسة", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "تذكيرات Lumen", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("تنبيهات المواعيد وجلسات المذاكرة");
         nm.createNotificationChannel(ch);
     }
@@ -60,7 +60,7 @@ final class Notifier {
             b.setPriority(Notification.PRIORITY_HIGH);
         }
         b.setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(title == null ? "رفيق الدراسة" : title)
+                .setContentTitle(title == null ? "Lumen" : title)
                 .setContentText(body == null ? "" : body)
                 .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
                 .setAutoCancel(true)
