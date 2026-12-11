@@ -1,18 +1,23 @@
 package com.omaramory.rafiq;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Message;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.KeyEvent;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -23,13 +28,21 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
 
+    private static final int REQ_PICK_FILE = 4101;
+    private static final int REQ_LOCATION = 4102;
+
     private WebView web;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private ValueCallback<Uri[]> fileCallback;
+    private GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -44,6 +57,8 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportMultipleWindows(true);
+        s.setGeolocationEnabled(true);
 
         web.addJavascriptInterface(new Bridge(), "RafiqAndroid");
 
@@ -59,12 +74,155 @@ public class MainActivity extends Activity {
                 return openOutside(Uri.parse(url));
             }
         });
-        web.setWebChromeClient(new WebChromeClient());
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                    fileCallback = null;
+                }
+                fileCallback = callback;
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    List<String> types = acceptedTypes(params);
+                    if (!types.isEmpty()) {
+                        i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+                    }
+                    if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+                    startActivityForResult(i, REQ_PICK_FILE);
+                    return true;
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                if (Build.VERSION.SDK_INT < 23
+                        || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                geoCallback = callback;
+                geoOrigin = origin;
+                requestPermissions(new String[]{
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                final WebView probe = new WebView(MainActivity.this);
+                probe.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        openOutside(request.getUrl());
+                        probe.destroy();
+                        return true;
+                    }
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                        openOutside(Uri.parse(url));
+                        probe.destroy();
+                        return true;
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(probe);
+                resultMsg.sendToTarget();
+                return true;
+            }
+        });
 
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         Notifier.ensureChannel(this);
         initTts();
+    }
+
+    private List<String> acceptedTypes(WebChromeClient.FileChooserParams params) {
+        List<String> out = new ArrayList<>();
+        String[] raw = params == null ? null : params.getAcceptTypes();
+        if (raw != null) {
+            for (String t : raw) {
+                if (t == null) {
+                    continue;
+                }
+                String v = t.trim().toLowerCase(Locale.ROOT);
+                if (v.isEmpty()) {
+                    continue;
+                }
+                if (v.startsWith(".")) {
+                    if (v.equals(".pdf")) {
+                        v = "application/pdf";
+                    } else if (v.equals(".txt")) {
+                        v = "text/plain";
+                    } else if (v.equals(".md")) {
+                        v = "text/markdown";
+                    } else if (v.equals(".json")) {
+                        v = "application/json";
+                    } else if (v.equals(".png")) {
+                        v = "image/png";
+                    } else if (v.equals(".jpg") || v.equals(".jpeg")) {
+                        v = "image/jpeg";
+                    } else {
+                        continue;
+                    }
+                }
+                if (!v.contains("/")) {
+                    continue;
+                }
+                if (!out.contains(v)) {
+                    out.add(v);
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_PICK_FILE) {
+            Uri[] result = null;
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    result = new Uri[clip.getItemCount()];
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        result[i] = clip.getItemAt(i).getUri();
+                    }
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(result);
+                fileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private boolean openOutside(Uri uri) {
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+        if (scheme.startsWith("http")) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Exception ignored) {
+            }
+            return true;
+        }
+        return false;
     }
 
     private void initTts() {
@@ -118,19 +276,8 @@ public class MainActivity extends Activity {
         return new Locale(parts[0]);
     }
 
-    private boolean openOutside(Uri uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-        if (scheme.startsWith("http")) {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, uri));
-            } catch (Exception ignored) {
-            }
-            return true;
-        }
-        return false;
-    }
-
     private class Bridge {
+
         @JavascriptInterface
         public String notify(String title, String body) {
             try {
@@ -272,7 +419,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         if (code == 1001) {
-            final String state = (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) ? "granted" : "denied";
+            final String state = (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) ? "granted" : "denied";
             runOnUiThread(new Runnable() {
                 public void run() {
                     if (web != null) {
@@ -280,6 +427,21 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+            return;
+        }
+        if (code == REQ_LOCATION) {
+            boolean granted = false;
+            for (int r : results) {
+                if (r == PackageManager.PERMISSION_GRANTED) {
+                    granted = true;
+                    break;
+                }
+            }
+            if (geoCallback != null) {
+                geoCallback.invoke(geoOrigin, granted, false);
+                geoCallback = null;
+                geoOrigin = null;
+            }
         }
     }
 

@@ -25,7 +25,7 @@ h1{font-size:26px}h2{font-size:21px}h3{margin:16px 0 6px;font-size:16px}
 input,select,textarea,button{font:inherit;color:inherit}
 input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 textarea{min-height:120px;resize:vertical}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row>*{flex:1;min-width:90px}.row>.fit{flex:0 0 auto;min-width:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row>*{flex:1 1 0;min-width:0}.row>.fit{flex:0 0 auto;min-width:0}select{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}input[type=time]{direction:ltr;text-align:center;flex:0 0 106px;min-width:106px;padding:9px 2px;font-size:13px;font-variant-numeric:tabular-nums}input[type=time]::-webkit-datetime-edit{font-size:13px;padding:0}.row>select{flex:1.4 1 0;font-size:13px;min-width:128px}.row>input[type=number]{flex:0 0 66px}input[type=datetime-local]{direction:ltr;font-size:13px;flex:1 1 auto;min-width:0}
 button{border:0;border-radius:10px;padding:9px 16px;background:var(--btn);color:var(--btnt);font-weight:700;cursor:pointer}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button.sm{padding:3px 10px;font-size:13px}
@@ -159,12 +159,12 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card"><h3>موادّك</h3>
     <div class="row"><input id="sn" placeholder="اسم المادة"><select id="sw" class="fit"><option value="1">سهلة</option><option value="2" selected>متوسطة</option><option value="3">صعبة</option></select><button class="fit" id="sAdd">أضف</button></div><div id="subL"></div>
     <h3>أوقات فراغك</h3>
-    <div class="row"><select id="fd"></select><input id="ff" type="time" value="16:00"><input id="ft" type="time" value="18:00"><button class="fit" id="fAdd">أضف</button></div><div id="slotL"></div>
+    <div class="row"><select id="fd"></select></div><div class="row"><input id="ff" type="time" value="16:00"><input id="ft" type="time" value="18:00"><button class="fit" id="fAdd">أضف</button></div><div id="slotL"></div>
     <button id="gen" style="width:100%;margin-top:10px">وزّع الجدول تلقائيًا</button>
   </div>
   <div id="planV"></div>
   <div class="card"><h3>تذكير بموعد أو محاضرة</h3>
-    <div class="row"><input id="en" placeholder="العنوان"><input id="ea" type="datetime-local"><button class="fit" id="eAdd">أضف</button></div>
+    <div class="row"><input id="en" placeholder="العنوان"></div><div class="row"><input id="ea" type="datetime-local"><button class="fit" id="eAdd">أضف</button></div>
     <div class="mut">يصلك تنبيه قبل كل جلسة وموعد بـ 10 دقائق.</div><div id="evL"></div></div>
 </section>
 
@@ -385,7 +385,7 @@ function syncAlarms(){
 function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);renderLists();try{syncAlarms()}catch(e){}}
 $('#sAdd').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;subs.push({n,w:+$('#sw').value});$('#sn').value='';save()};
 $('#fAdd').onclick=()=>{const f=$('#ff').value,t=$('#ft').value;if(!f||!t||mins(t)-mins(f)<45)return toast('الفترة يجب ألا تقل عن 45 دقيقة');slots.push({d:+$('#fd').value,from:f,to:t});save()};
-$('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;evs.push({id:Date.now(),n,at:new Date(a).getTime()});$('#en').value='';save()};
+$('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;const at=new Date(a).getTime();if(!(at>Date.now()))return toast('الموعد في الماضي، اختر وقتًا قادمًا');evs.push({id:Date.now(),n,at});$('#en').value='';save()};
 $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف مادة وفترة فراغ على الأقل');
  const bl=[];slots.forEach(s=>{let a=mins(s.from);const b=mins(s.to);while(a+45<=b){bl.push({d:s.d,start:a,end:a+45});a+=55}});
  bl.sort((x,y)=>x.d-y.d||x.start-y.start);const c={};subs.forEach(s=>c[s.n]=0);let last=null;
@@ -856,7 +856,7 @@ function draw(){const o=wopts(),n=Math.max(o.length,1),a=2*Math.PI/n;cx.clearRec
   cx.save();cx.translate(320,320);cx.rotate(rot+(i+.5)*a);cx.fillStyle='#fff';cx.shadowColor='rgba(0,0,0,.5)';cx.shadowBlur=8;cx.font='700 28px '+getComputedStyle(document.body).fontFamily;cx.textAlign='right';cx.direction='rtl';const t=o[i]||'أضف خيارات';cx.fillText(t.length>14?t.slice(0,13)+'…':t,290,10);cx.restore()}
  cx.beginPath();cx.arc(320,320,28,0,7);cx.fillStyle='rgba(255,255,255,.92)';cx.fill();cx.lineWidth=6;cx.strokeStyle='rgba(255,255,255,.5)';cx.stroke()}
 $('#wo').oninput=()=>{store.set('wo',$('#wo').value);draw()};
-$('#spin').onclick=()=>{const o=wopts();if(o.length<2||spinning)return toast('أضف خيارين على الأقل');spinning=true;$('#wr').textContent='';
+$('#spin').onclick=()=>{const o=wopts();if(spinning)return;if(o.length<2)return toast('أضف خيارين على الأقل');spinning=true;$('#wr').textContent='';
  const s0=rot,tot=(5+Math.random()*3)*2*Math.PI,t0=performance.now(),du=4200;
  const f=t=>{const p=Math.min((t-t0)/du,1);rot=s0+tot*(1-Math.pow(1-p,3));draw();if(p<1)return requestAnimationFrame(f);
   spinning=false;const a=2*Math.PI/o.length,ang=(((-Math.PI/2-rot)%(2*Math.PI))+2*Math.PI)%(2*Math.PI);$('#wr').textContent='ابدأ بـ: '+o[Math.floor(ang/a)]};requestAnimationFrame(f)};
@@ -870,7 +870,7 @@ function applyFont(n){if(!['IBM Plex Sans Arabic','Amiri','Reem Kufi'].includes(
 function applyTheme(v){const r=document.documentElement;if(v==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',v);store.set('theme',v);document.querySelectorAll('#thm button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 $('#fnt').onchange=e=>applyFont(e.target.value);
 document.querySelectorAll('#thm button').forEach(b=>b.onclick=()=>applyTheme(b.dataset.v));
-$('#rst').onclick=()=>{applyTheme('auto');applyFont('IBM Plex Sans Arabic');toast('تمت إعادة الضبط')};
+$('#rst').onclick=()=>{applyTheme('auto');applyFont('IBM Plex Sans Arabic');try{store.set('aim','max');if($('#aim'))$('#aim').value='max'}catch(e){}toast('تمت إعادة الضبط')};
 applyTheme(store.get('theme','auto'));applyFont(store.get('font','IBM Plex Sans Arabic'));
 
 /* ---------- شريط التبويبات القابل للطي ---------- */
