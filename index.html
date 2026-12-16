@@ -660,7 +660,7 @@ $('#eg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=80);if(!L.
   const r=await ai(explainPrompt(L[i]));
   const box=document.createElement('div');
   box.innerHTML=DH(L[i],i,L.length)+`<div class='card'><h3>الفكرة العامة</h3><p class='pw' dir='auto'>${esc(r.overview||'')}</p></div>`+(r.sections||[]).map((s,si)=>`<div class='card'><h3 dir='auto'>${esc(s.h||'')}</h3><p class='pw' dir='auto'>${esc(s.explain||'')}</p><div class='mut'>مثال</div><div class='exp' dir='auto'>${esc(s.example||'')}</div><div class='sfig' data-si="${si}"></div></div>`).join('')+`<div class='card'><h3>مصطلحات مهمة</h3>${(r.terms||[]).map(x=>`<div class='item'><span dir='auto'><b>${esc(x.t||'')}</b> — ${esc(x.d||'')}</span></div>`).join('')}<h3>اسأل نفسك</h3><ul>${(r.think||[]).map(x=>`<li dir='auto'>${esc(x)}</li>`).join('')}</ul></div>`;
-  const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';libSave('explain',L[i].name,r,box.innerHTML,{lg:VLANG[$('#exl').selectedIndex]||'en-US',src:L[i].text.slice(0,6000)});pb.onclick=()=>pdfExplain(L[i].name,r,pb);box.appendChild(pb);try{fillFigs(box,L[i],r);figStatus(box,L[i],r)}catch(e){}
+  const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';libSave('explain',L[i].name,r,box.innerHTML,{lg:VLANG[$('#exl').selectedIndex]||'en-US',src:L[i].text.slice(0,6000)});pb.onclick=()=>pdfExplain(L[i].name,r,pb,L[i]);box.appendChild(pb);try{fillFigs(box,L[i],r);figStatus(box,L[i],r)}catch(e){}
   const lg=VLANG[$('#exl').selectedIndex]||'en-US',vb=document.createElement('button');vb.className='ghost sm';vb.style.margin='8px 6px';vb.textContent='فيديو الشرح';vb.onclick=()=>vOpen(L[i].name,r,lg,L[i]);box.appendChild(vb);
   const yb=document.createElement('button'),yo=document.createElement('div');yb.className='ghost sm';yb.style.margin='8px 6px';yb.textContent='فيديوهات يوتيوب عن الملف';yb.onclick=()=>ytFind(L[i],yo,yb);box.appendChild(yb);box.appendChild(yo);$('#eout').appendChild(box)}
   $('#eout').insertAdjacentHTML('beforeend',`<div class='card'><h3>اسأل المعلم عن نقطة غير واضحة</h3><div class='row'><input id='eq' placeholder='اكتب سؤالك'><button class='fit' id='ea2'>اسأل</button></div><div id='eans'></div></div>`);$('#ea2').onclick=ask;$('#est').textContent=''}catch(e){$('#est').textContent=errMsg(e)}$('#eg').disabled=false};
@@ -752,20 +752,39 @@ async function pdfMake(fileBase,btn,rtl,fill){
     pg.x.font=(bold?'700 ':'')+size+'px '+FONT;pg.x.direction=rtl?'rtl':'ltr';pg.x.textAlign=rtl?'right':'left';pg.x.fillStyle=color||'#161A3A';
     pg.x.fillText(ln,X,pg.y+size);pg.y+=size*1.6}
    pg.y+=gap||0};
-  await fill(put);
+  const putImage=async(src,cap)=>{
+   const img=new Image();
+   const okimg=await new Promise(ok=>{img.onload=()=>ok(true);img.onerror=()=>ok(false);try{img.src=src}catch(e){ok(false)}});
+   if(!okimg||!img.width)return;
+   const maxH=(PDF_H-2*PDF_M)*0.55;let dw=W*0.82,dh=dw*img.height/img.width;
+   if(dh>maxH){dh=maxH;dw=dh*img.width/img.height}
+   const dx=PDF_M+(W-dw)/2;
+   if(pg.y+dh+70>PDF_H-PDF_M){pages.push(pageShot(pg));pg=pdfNewPage()}
+   try{pg.x.drawImage(img,dx,pg.y,dw,dh);
+    pg.x.strokeStyle='#C9CEE4';pg.x.lineWidth=1;pg.x.strokeRect(dx,pg.y,dw,dh)}catch(e){return}
+   pg.y+=dh+8;
+   if(cap){pg.x.font='22px '+FONT;pg.x.direction='rtl';pg.x.textAlign='center';pg.x.fillStyle='#5C678F';pg.x.fillText(cap,PDF_W/2,pg.y+20);pg.y+=34}
+   pg.y+=10};
+  await fill(put,putImage);
   pages.push(pageShot(pg));
   const blob=jpegPdf(pages);
   await dlSave(fileBase.replace(/[\\/:*?"<>|]+/g,'_')+'.pdf',blob);
  }catch(e){toast(PT('تعذّر إنشاء ملف PDF'))}
  btn.disabled=false;btn.textContent=label;
 }
-function pdfExplain(name,r,btn){
+function pdfExplain(name,r,btn,doc){
  const base=(name||'lecture').replace(/\.[^.]+$/,''),all=(r.overview||'')+(r.sections||[]).map(s=>(s.h||'')+(s.explain||'')).join('');
- return pdfMake(base+'-explanation',btn,/[\u0600-\u06FF]/.test(all),async put=>{
+ return pdfMake(base+'-explanation',btn,/[\u0600-\u06FF]/.test(all),async (put,putImage)=>{
   put(base,44,true,'#0A60D6',24);
   put(PT('الفكرة العامة'),34,true,'#4F46E5',8);put(r.overview||'',28,false,'#161A3A',30);
-  (r.sections||[]).forEach(s=>{put(s.h||'',32,true,'#161A3A',6);put(s.explain||'',28,false,'#161A3A',10);
-   if(s.example){put(PT('مثال'),26,true,'#16813A',4);put(s.example,26,false,'#3A4A6B',28)}});
+  const SEC=r.sections||[],used={};
+  for(let si=0;si<SEC.length;si++){const s=SEC[si];
+   put(s.h||'',32,true,'#161A3A',6);put(s.explain||'',28,false,'#161A3A',10);
+   try{const pno=secPage(doc,s,si,SEC.length);
+    if(pno&&putImage&&!used[pno]){used[pno]=1;const pdf=await ensurePdf(doc);
+     if(pdf){const url=await pageImg(pdf,pno);await putImage(url,PT('صفحة')+' '+pno);
+      const c=PGC.get(pdf);if(c)c.delete(pno)}}}catch(e){}
+   if(s.example){put(PT('مثال'),26,true,'#16813A',4);put(s.example,26,false,'#3A4A6B',28)}}
   if((r.terms||[]).length){put(PT('مصطلحات مهمة'),34,true,'#4F46E5',8);r.terms.forEach(x=>put('• '+(x.t||'')+' — '+(x.d||''),28,false,'#161A3A',8))}
   if((r.think||[]).length){put(PT('اسأل نفسك'),34,true,'#4F46E5',8);r.think.forEach(x=>put('• '+x,28,false,'#161A3A',8))}
  })}
@@ -1451,7 +1470,7 @@ async function libOpen(id){
  const it=(await LIB.all('items')).find(x=>x.id===id);if(!it)return;
  const v=$('#lb_v');v.innerHTML='';const box=document.createElement('div');v.appendChild(box);const d=it.data;
  const btn=(txt,fn)=>{const b=document.createElement('button');b.className='ghost sm';b.style.margin='8px 6px 8px 0';b.textContent=txt;b.onclick=()=>fn(b);box.appendChild(b)};
- if(it.type==='explain'){box.innerHTML=libClean(it.html);btn('تنزيل PDF',b=>pdfExplain(it.name,d,b));btn('فيديو الشرح',()=>vOpen(it.name,d,it.lg||'en-US'))}
+ if(it.type==='explain'){box.innerHTML=libClean(it.html);btn('تنزيل PDF',async b=>{let dd=null;try{dd=(await LIB.all('docs')).find(x=>x.name===it.name)||null}catch(e){}pdfExplain(it.name,d,b,dd)});btn('فيديو الشرح',()=>vOpen(it.name,d,it.lg||'en-US'))}
  else if(it.type==='summary'){box.innerHTML=libClean(it.html);btn('تنزيل PDF',b=>pdfSummary(it.name,d,b))}
  else if(it.type==='translation'){
   box.innerHTML=`<div class="card"><h3>الترجمة إلى ${esc(d.lang)}</h3><div class="pw" dir="auto">${esc(d.text)}</div></div>`+((d.terms||[]).length?`<div class="card"><h3>المصطلحات</h3>${d.terms.map(([s,r])=>`<div class="item"><span dir="auto">${esc(s)}</span><span dir="auto">${esc(r)}</span></div>`).join('')}</div>`:'');
