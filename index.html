@@ -765,7 +765,8 @@ async function pdfMake(fileBase,btn,rtl,fill){
    pg.y+=dh+8;
    if(cap){pg.x.font='22px '+FONT;pg.x.direction='rtl';pg.x.textAlign='center';pg.x.fillStyle='#5C678F';pg.x.fillText(cap,PDF_W/2,pg.y+20);pg.y+=34}
    pg.y+=10};
-  await fill(put,putImage);
+  const brk=min=>{if(pg.y+(min||120)>PDF_H-PDF_M){pages.push(pageShot(pg));pg=pdfNewPage()}};
+  await fill(put,putImage,brk);
   pages.push(pageShot(pg));
   const blob=jpegPdf(pages);
   await dlSave(fileBase.replace(/[\\/:*?"<>|]+/g,'_')+'.pdf',blob);
@@ -774,11 +775,12 @@ async function pdfMake(fileBase,btn,rtl,fill){
 }
 function pdfExplain(name,r,btn,doc){
  const base=(name||'lecture').replace(/\.[^.]+$/,''),all=(r.overview||'')+(r.sections||[]).map(s=>(s.h||'')+(s.explain||'')).join('');
- return pdfMake(base+'-explanation',btn,/[\u0600-\u06FF]/.test(all),async (put,putImage)=>{
+ return pdfMake(base+'-explanation',btn,/[\u0600-\u06FF]/.test(all),async (put,putImage,brk)=>{
   put(base,44,true,'#0A60D6',24);
   put(PT('الفكرة العامة'),34,true,'#4F46E5',8);put(r.overview||'',28,false,'#161A3A',30);
   const SEC=r.sections||[],used={};
   for(let si=0;si<SEC.length;si++){const s=SEC[si];
+   if(brk)brk(170);
    put(s.h||'',32,true,'#161A3A',6);put(s.explain||'',28,false,'#161A3A',10);
    try{const pno=secPage(doc,s,si,SEC.length);
     if(pno&&putImage&&!used[pno]){used[pno]=1;const pdf=await ensurePdf(doc);
