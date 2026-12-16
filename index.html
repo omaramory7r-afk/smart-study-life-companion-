@@ -708,15 +708,16 @@ function wrapLines(ctx,text,maxW){
 }
 function pdfNewPage(){const c=document.createElement('canvas');c.width=PDF_W;c.height=PDF_H;const x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,PDF_W,PDF_H);return{c,x,y:PDF_M}}
 const jpegBytes=c=>Uint8Array.from(atob(c.toDataURL('image/jpeg',0.92).split(',')[1]),ch=>ch.charCodeAt(0));
+const pageShot=pg=>{const o={w:PDF_W,h:PDF_H,jpg:jpegBytes(pg.c)};try{pg.c.width=0;pg.c.height=0}catch(e){}return o};
 async function pdfSummary(name,r,btn){
  const label=btn.textContent;btn.disabled=true;btn.textContent=PT('جارٍ إنشاء PDF…');
  try{
   const rtl=/[\u0600-\u06FF]/.test((r.summary||'')+(r.points||[]).join('')),FONT='Tahoma, Arial, "DejaVu Sans", sans-serif',X=rtl?PDF_W-PDF_M:PDF_M,W=PDF_W-2*PDF_M;
-  const pages=[];let pg=pdfNewPage();pages.push(pg);
+  const pages=[];let pg=pdfNewPage();
   const put=(text,size,bold,color,gap)=>{
    const lines=(()=>{pg.x.font=(bold?'700 ':'')+size+'px '+FONT;return wrapLines(pg.x,text,W)})();
    for(const ln of lines){
-    if(pg.y+size*1.5>PDF_H-PDF_M){pg=pdfNewPage();pages.push(pg)}
+    if(pg.y+size*1.5>PDF_H-PDF_M){pages.push(pageShot(pg));pg=pdfNewPage()}
     pg.x.font=(bold?'700 ':'')+size+'px '+FONT;pg.x.direction=rtl?'rtl':'ltr';pg.x.textAlign=rtl?'right':'left';pg.x.fillStyle=color||'#161A3A';
     pg.x.fillText(ln,X,pg.y+size);pg.y+=size*1.6}
    pg.y+=gap||0};
@@ -725,12 +726,13 @@ async function pdfSummary(name,r,btn){
   put(PT('النقاط الرئيسية'),34,true,'#4F46E5',8);
   (r.points||[]).forEach(p=>put('• '+p,28,false,'#161A3A',8));
   if(r.map&&r.map.b&&r.map.b.length){
-   pg=pdfNewPage();pages.push(pg);put(PT('الخريطة الذهنية'),34,true,'#4F46E5',16);
+   pages.push(pageShot(pg));pg=pdfNewPage();put(PT('الخريطة الذهنية'),34,true,'#4F46E5',16);
    const svg=mapSvg(r.map).replace(/^(<svg[^>]*>)/,'$1<style>text{font-family:Tahoma,Arial,sans-serif;fill:#161A3A;stroke:#fff;stroke-width:3px;paint-order:stroke}</style><rect width="700" height="700" fill="#fff"/>').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ');
    const img=new Image();
-   await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
-   const sc=Math.min(W/700,(PDF_H-pg.y-PDF_M)/700);pg.x.drawImage(img,PDF_M+(W-700*sc)/2,pg.y,700*sc,700*sc)}
-  const blob=jpegPdf(pages.map(p=>({w:PDF_W,h:PDF_H,jpg:jpegBytes(p.c)})));
+   const drawn=await new Promise(ok=>{img.onload=()=>ok(true);img.onerror=()=>ok(false);try{img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)}catch(e){ok(false)}});
+   if(drawn){const sc=Math.min(W/700,(PDF_H-pg.y-PDF_M)/700);try{pg.x.drawImage(img,PDF_M+(W-700*sc)/2,pg.y,700*sc,700*sc)}catch(e){}}}
+  pages.push(pageShot(pg));
+  const blob=jpegPdf(pages);
   await dlSave((name||'summary').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]+/g,'_')+'-summary.pdf',blob);
  }catch(e){toast(PT('تعذّر إنشاء ملف PDF'))}
  btn.disabled=false;btn.textContent=label;
@@ -741,17 +743,18 @@ async function pdfMake(fileBase,btn,rtl,fill){
  const label=btn.textContent;btn.disabled=true;btn.textContent=PT('جارٍ إنشاء PDF…');
  try{
   const FONT='Tahoma, Arial, "DejaVu Sans", sans-serif',X=rtl?PDF_W-PDF_M:PDF_M,W=PDF_W-2*PDF_M;
-  const pages=[];let pg=pdfNewPage();pages.push(pg);
+  const pages=[];let pg=pdfNewPage();
   const put=(text,size,bold,color,gap)=>{
    pg.x.font=(bold?'700 ':'')+size+'px '+FONT;
    const lines=wrapLines(pg.x,text,W);
    for(const ln of lines){
-    if(pg.y+size*1.5>PDF_H-PDF_M){pg=pdfNewPage();pages.push(pg)}
+    if(pg.y+size*1.5>PDF_H-PDF_M){pages.push(pageShot(pg));pg=pdfNewPage()}
     pg.x.font=(bold?'700 ':'')+size+'px '+FONT;pg.x.direction=rtl?'rtl':'ltr';pg.x.textAlign=rtl?'right':'left';pg.x.fillStyle=color||'#161A3A';
     pg.x.fillText(ln,X,pg.y+size);pg.y+=size*1.6}
    pg.y+=gap||0};
   await fill(put);
-  const blob=jpegPdf(pages.map(p=>({w:PDF_W,h:PDF_H,jpg:jpegBytes(p.c)})));
+  pages.push(pageShot(pg));
+  const blob=jpegPdf(pages);
   await dlSave(fileBase.replace(/[\\/:*?"<>|]+/g,'_')+'.pdf',blob);
  }catch(e){toast(PT('تعذّر إنشاء ملف PDF'))}
  btn.disabled=false;btn.textContent=label;
@@ -1275,7 +1278,7 @@ document.querySelectorAll('.stopb').forEach(b=>b.onclick=()=>ctl&&ctl.abort());
 document.querySelectorAll('.cp').forEach(b=>b.onclick=()=>{const t=$('#'+b.dataset.s).dataset.raw||'';navigator.clipboard.writeText(t).then(()=>toast('تم النسخ'),()=>toast('تعذّر النسخ'))});
 document.querySelectorAll('.dl').forEach(b=>b.onclick=()=>dlSave(b.dataset.f,$('#'+b.dataset.s).dataset.raw||''));
 document.querySelectorAll('.dh').forEach(b=>b.onclick=()=>dlSave('project.html','<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:Tahoma,sans-serif;line-height:1.9;max-width:800px;margin:auto;padding:24px;white-space:pre-wrap">'+md($('#'+b.dataset.s).dataset.raw||'')+'</body>'));
-async function collect(files){const imgs=[];let txt='';for(const f of files){if(/^image\//.test(f.type))imgs.push(f);else txt+=`\n[${f.name}]\n`+(/pdf$/i.test(f.name)?await loadPdf(f):await f.text())}return{imgs,txt}}
+async function collect(files){const imgs=[];let txt='';for(const f of files){if(/^image\//.test(f.type))imgs.push(f);else txt+=`\n[${f.name}]\n`+(/pdf$/i.test(f.name)?(await loadPdf(f)).text:await f.text())}return{imgs,txt}}
 async function run(prompt,box,st,btn,o={}){const b=$(btn);b.disabled=true;st.textContent='يفكر…';box.innerHTML='';box.dataset.raw='';
  try{const s=await getSample();ctl=new AbortController();const L=o.imgs&&o.imgs.length?await s.limits():null;
   const r=await s(prompt,{...aiOpts(o.effort||'high'),signal:ctl.signal,cache:false,...(L&&L.images?{images:o.imgs}:{}),onText:({text})=>{box.dataset.raw=text;box.innerHTML=md(text);st.textContent='يكتب…'}});
