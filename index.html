@@ -571,6 +571,18 @@ function secPage(d,sec,idx,total){
  if(total>0&&idx>=0)return Math.min(n,Math.max(1,Math.round((idx+1)*n/total)));
  return 0;
 }
+function figStatus(box,d,r){
+ const el=document.createElement('div');el.className='mut';
+ el.style.cssText='margin:2px 0 12px;font-size:12px;opacity:.85;line-height:1.7';
+ if(!d||!d.pages||!d.pages.length){
+  el.textContent='لا توجد صور للشرح: '+(d&&d.text&&d.text.trim()?'هذا الملف نصّي بدون صفحات، فلا صور له.':'لم يُقرأ من الملف أي صفحة.');
+ }else{
+  const n=(r.sections||[]).length;
+  const tagged=(r.sections||[]).filter(x=>{const p=parseInt(x.page,10);return p>=1&&p<=d.pages.length}).length;
+  el.textContent='صور الصفحات: '+d.pages.length+' صفحة في الملف · '+d.text.length+' حرف · أقسام بعلامة صفحة من الرد: '+tagged+' من '+n;
+ }
+ box.appendChild(el);
+}
 function fillFigs(box,d,r){
  if(!d||!d.pdf||!d.pages||!d.pages.length)return;
  (r.sections||[]).forEach((sec,si)=>{
@@ -610,7 +622,7 @@ $('#eg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=80);if(!L.
   const r=await ai(explainPrompt(L[i]));
   const box=document.createElement('div');
   box.innerHTML=DH(L[i],i,L.length)+`<div class='card'><h3>الفكرة العامة</h3><p class='pw' dir='auto'>${esc(r.overview||'')}</p></div>`+(r.sections||[]).map((s,si)=>`<div class='card'><h3 dir='auto'>${esc(s.h||'')}</h3><p class='pw' dir='auto'>${esc(s.explain||'')}</p><div class='mut'>مثال</div><div class='exp' dir='auto'>${esc(s.example||'')}</div><div class='sfig' data-si="${si}"></div></div>`).join('')+`<div class='card'><h3>مصطلحات مهمة</h3>${(r.terms||[]).map(x=>`<div class='item'><span dir='auto'><b>${esc(x.t||'')}</b> — ${esc(x.d||'')}</span></div>`).join('')}<h3>اسأل نفسك</h3><ul>${(r.think||[]).map(x=>`<li dir='auto'>${esc(x)}</li>`).join('')}</ul></div>`;
-  const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';libSave('explain',L[i].name,r,box.innerHTML,{lg:VLANG[$('#exl').selectedIndex]||'en-US',src:L[i].text.slice(0,6000)});pb.onclick=()=>pdfExplain(L[i].name,r,pb);box.appendChild(pb);try{fillFigs(box,L[i],r)}catch(e){}
+  const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';libSave('explain',L[i].name,r,box.innerHTML,{lg:VLANG[$('#exl').selectedIndex]||'en-US',src:L[i].text.slice(0,6000)});pb.onclick=()=>pdfExplain(L[i].name,r,pb);box.appendChild(pb);try{fillFigs(box,L[i],r);figStatus(box,L[i],r)}catch(e){}
   const lg=VLANG[$('#exl').selectedIndex]||'en-US',vb=document.createElement('button');vb.className='ghost sm';vb.style.margin='8px 6px';vb.textContent='فيديو الشرح';vb.onclick=()=>vOpen(L[i].name,r,lg,L[i].pdf||null,L[i].pages||null);box.appendChild(vb);
   const yb=document.createElement('button'),yo=document.createElement('div');yb.className='ghost sm';yb.style.margin='8px 6px';yb.textContent='فيديوهات يوتيوب عن الملف';yb.onclick=()=>ytFind(L[i],yo,yb);box.appendChild(yb);box.appendChild(yo);$('#eout').appendChild(box)}
   $('#eout').insertAdjacentHTML('beforeend',`<div class='card'><h3>اسأل المعلم عن نقطة غير واضحة</h3><div class='row'><input id='eq' placeholder='اكتب سؤالك'><button class='fit' id='ea2'>اسأل</button></div><div id='eans'></div></div>`);$('#ea2').onclick=ask;$('#est').textContent=''}catch(e){$('#est').textContent=errMsg(e)}$('#eg').disabled=false};
