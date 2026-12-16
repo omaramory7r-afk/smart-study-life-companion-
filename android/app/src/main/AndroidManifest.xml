@@ -50,6 +50,16 @@
             android:exported="false" />
 
         <receiver
+            android:name=".AutoReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="rafiq.auto.maintain" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>

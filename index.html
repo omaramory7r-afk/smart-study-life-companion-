@@ -347,7 +347,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 <section id="lib" class="sec">
   <h2>محفوظاتي</h2>
   <div class="card"><div class="mut">كل ما تنشئه (شرح، ملخص، ترجمة، اختبار، واجب، مشروع، عرض) وكل ملف ترفعه يُحفظ تلقائيًا على هذا الجهاز، فلا تحتاج لرفعه مجددًا.</div>
-    <div class="mut">يُحفظ كل شيء داخل متصفحك فقط. إن مسحت بيانات المتصفح تضيع، فاحتفظ بنسخة احتياطية.</div></div>
+    <div class="mut">كل حاجة بتتحفظ على الجهاز بس. النسخة الاحتياطية بقت ملف واحد فيه كل حاجة: المواد والجدول والخطة والمواعيد والختمة والبطاقات والأذكار والعلامة في المصحف والإعدادات. الاستيراد بيرجّعها كلها.</div></div>
   <div class="seg" id="lbseg" style="grid-template-columns:repeat(2,1fr)"><button data-m="items" class="on">النتائج</button><button data-m="docs">الملفات</button></div>
   <div class="row"><input id="lb_q" dir="auto" placeholder="بحث"><select id="lb_t" class="fit"><option value="">كل الأنواع</option><option value="explain">شرح</option><option value="summary">ملخص</option><option value="translation">ترجمة</option><option value="quiz">اختبار</option><option value="hw">واجب</option><option value="project">مشروع</option><option value="deck">عرض</option></select></div>
   <div id="lb_l"></div>
@@ -367,6 +367,9 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="row"><button class="ghost sm" id="apiT">اختبار الاتصال</button></div><div class="mut" id="apiR" data-nt></div>
     <div class="mut">أنشئ مفتاحًا مجانيًا من aistudio.google.com/apikey. لا تشارك المفتاح مع أحد؛ ومن يفتح رابط التطبيق لا يرى مفتاحك.</div></div>
   <div class="card"><h3>الذكاء الاصطناعي</h3><div class="mut">اختر قوة المساعد. «الأذكى» يستخدم Gemini 4 Carbon (أقوى استدلال وأبطأ قليلًا)، و«متوازن» يستخدم Gemini 4 Hydrogen (سريع ويومي)، و«سريع» يستخدم 3.5 Flash-Lite. الكل يُحتسب من استخدام مفتاحك، وإذا لم يتوفر موديل على مفتاحك ينتقل التطبيق تلقائيًا إلى الذي يليه.</div><div class="row"><select id="aim"><option value="max">الأذكى (Gemini 4 Carbon)</option><option value="mid">متوازن (Gemini 4 Hydrogen)</option><option value="fast">سريع (3.5 Flash-Lite)</option></select></div></div>
+  <div class="card"><h3>التحديثات</h3><div class="mut">يعرض آخر إصدار منشور من Lumen وما الجديد فيه. الفحص محتاج إنترنت مرة واحدة، وباقي التطبيق يشتغل من غيره.</div>
+    <div class="row"><span class="mut fit">الإصدار الحالي: <b id="updNow">—</b></span><button class="fit" id="updChk">تحقق من التحديث</button></div>
+    <div class="mut" id="updRes" data-nt></div></div>
   <div class="card"><button class="ghost" id="rst" style="width:100%">إعادة ضبط الإعدادات</button></div>
 </section>
 </main>
@@ -474,7 +477,7 @@ function syncAlarms(){
  want.filter(id=>done.indexOf(id)<0).forEach(id=>{const e=evs.find(x=>x.id===id);if(!e)return;try{n.scheduleReminder(id,'بعد 10 دقائق',e.n,Math.max(Date.now()+1000,e.at-600000))}catch(err){}});
  store.set('almSched',want);
 }
-function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);renderLists();try{syncAlarms()}catch(e){}}
+function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);renderLists();try{syncAlarms()}catch(e){}try{alarmCfg()}catch(e){}}
 $('#sAdd').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;subs.push({n,w:+$('#sw').value});$('#sn').value='';save()};
 $('#fAdd').onclick=()=>{const f=$('#ff').value,t=$('#ft').value;if(!f||!t||mins(t)-mins(f)<45)return toast('الفترة يجب ألا تقل عن 45 دقيقة');slots.push({d:+$('#fd').value,from:f,to:t});save()};
 $('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;const at=new Date(a).getTime();if(!(at>Date.now()))return toast('الموعد في الماضي، اختر وقتًا قادمًا');evs.push({id:Date.now(),n,at});$('#en').value='';save()};
@@ -487,9 +490,9 @@ $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف ما�
 /* ---------- التنبيهات ---------- */
 const fired=new Set();
 function check(){const n=new Date(),nm=n.getHours()*60+n.getMinutes(),k=n.toDateString();
- plan.forEach(b=>{const df=b.start-nm,id=k+b.d+b.start;if(b.d===n.getDay()&&df>0&&df<=10&&!fired.has(id)){fired.add(id);notify('بعد 10 دقائق',b.sub,1)}});
+ plan.forEach(b=>{const df=b.start-nm,id=k+b.d+b.start;if(b.d===n.getDay()&&df>0&&df<=10&&!fired.has(id)){fired.add(id);notify('بعد 10 دقائق',b.sub,1,!!vAlarm())}});
  evs.forEach(e=>{const df=e.at-Date.now();if(df>0&&df<=6e5&&!fired.has(e.id)){fired.add(e.id);notify('بعد 10 دقائق',e.n,1,!!vAlarm())}});
- const t=times(n);if(!vAlarm()){const ld=leadMin();PN.forEach((p,i)=>{if(i===1||isNaN(t[i]))return;const id=k+'p'+i;const tgt=(((Math.floor(t[i]*60)-ld)%1440)+1440)%1440;if(tgt===nm&&!fired.has(id)){fired.add(id);notify(ld>0?leadTitle(i,ld):'حان وقت الصلاة',ld>0?('موعدها '+fmt(t[i])+' · '+place.n):p,1)}})}if(store.get('adhR',true))[[1,'أذكار الصباح'],[3,'أذكار المساء']].forEach(([i,ttl])=>{if(isNaN(t[i]))return;const id=k+'a'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify(ttl,'لا تنسَ أذكارك',1)}})}
+ const t=times(n);if(!vAlarm()){const ld=leadMin();PN.forEach((p,i)=>{if(i===1||isNaN(t[i]))return;const id=k+'p'+i;const tgt=(((Math.floor(t[i]*60)-ld)%1440)+1440)%1440;if(tgt===nm&&!fired.has(id)){fired.add(id);notify(ld>0?leadTitle(i,ld):'حان وقت الصلاة',ld>0?('موعدها '+fmt(t[i])+' · '+place.n):p,1)}})}if(store.get('adhR',true))[[1,'أذكار الصباح'],[3,'أذكار المساء']].forEach(([i,ttl])=>{if(isNaN(t[i]))return;const id=k+'a'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify(ttl,'لا تنسَ أذكارك',1,!!vAlarm())}})}
 
 /* ---------- الصلاة ---------- */
 const PN=['الفجر','الشروق','الظهر','العصر','المغرب','العشاء'];
@@ -520,36 +523,27 @@ $('#meth').onchange=()=>{store.set('meth',$('#meth').value);renderPray();syncPra
 $('#geo').onclick=()=>{if(!navigator.geolocation)return toast('تحديد الموقع غير متاح، اختر مدينتك');
  navigator.geolocation.getCurrentPosition(p=>{place={n:'موقعي',lat:p.coords.latitude,lng:p.coords.longitude};store.set('place',place);$('#city').value='x';renderPray();syncPrayerAlarms()},()=>toast('تعذّر تحديد الموقع، اختر مدينتك من القائمة'),{timeout:8000})};
 
-/* ---------- تنبيهات الصلاة عبر إشعارات أندرويد ---------- */
-const PSCH=[0,2,3,4,5];            /* الفجر، الظهر، العصر، المغرب، العشاء */
-const PALM_DAYS=8, PALM_BASE=7300000000;
-function pMs(day,h){const b=new Date(day);b.setHours(0,0,0,0);return b.getTime()+Math.round(h*36e5)}
-function syncPrayerAlarms(){
- const n=vAlarm();if(!n||!n.scheduleReminder){renderPrayStat();return}
- store.get('pAlm',[]).forEach(o=>{try{n.cancelReminder(o.id)}catch(e){}});
- const out=[],now=Date.now(),lead=leadMin();
- for(let d=0;d<PALM_DAYS;d++){
-  const day=new Date();day.setHours(12,0,0,0);day.setDate(day.getDate()+d);
-  let t;try{t=times(day)}catch(e){continue}
-  PSCH.forEach(i=>{if(!(t[i]>=0&&t[i]<24))return;const pAt=pMs(day,t[i]),at=pAt-lead*60000;
-   if(at<now+60000)return;   /* الصلاة داخل النافذة: لا تنبيه مسبق متأخر */
-   const id=PALM_BASE+d*10+i;
-   try{n.scheduleReminder(id,leadTitle(i,lead),leadBody(i,t[i],lead),at);out.push({id:id,at:at,atPrayer:pAt,lead:lead})}catch(e){}});
- }
- store.set('pAlm',out);store.set('pAlmDay',new Date().toDateString());renderPrayStat();
+/* ---------- التنبيهات داخل أندرويد: صلاة ومذاكرة وأذكار ---------- */
+function vSched(){try{const n=window.RafiqAndroid;return (n&&n.configureAlarms)?n:null}catch(e){return null}}
+function alarmCfg(){
+ const n=vSched();if(!n){renderPrayStat();return false}
+ try{n.configureAlarms(JSON.stringify({lat:place.lat,lng:place.lng,meth:store.get('meth','mwl'),lead:leadMin(),place:place.n,adh:store.get('adhR',true)?1:0,plan:(plan||[]).map(b=>({d:b.d,start:b.start,sub:b.sub||''}))}))}catch(e){}
+ renderPrayStat();return true;
 }
+const syncPrayerAlarms=alarmCfg;
+function alarmCount(){const n=vSched();if(!n)return 0;try{return +n.alarmCount()||0}catch(e){return 0}}
 function renderPrayStat(){
  const el=$('#pstat');if(!el)return;
- const n=vAlarm(),c=store.get('pAlm',[]).length;
+ const n=vSched(),c=alarmCount();
  if(!n){el.innerHTML='المدينة: <b>'+esc(place.n)+'</b> — التنبيه داخل التطبيق فقط على المتصفح.';return}
  let ok=true;try{ok=(String(n.notifyState?n.notifyState():'granted')==='granted')}catch(e){}
  el.innerHTML=ok
-  ?'المدينة: <b>'+esc(place.n)+'</b> — <span class="gt">الإشعارات مفعّلة · '+c+' تنبيهًا مجدولًا · '+(leadMin()>0?'قبل الصلاة '+leadMin()+' دقيقة':'في وقت الصلاة')+'</span>'
+  ?'المدينة: <b>'+esc(place.n)+'</b> — <span class="gt">الإشعارات مفعّلة · '+c+' تنبيهًا مجدولًا في أندرويد · '+(leadMin()>0?'قبل الصلاة '+leadMin()+' دقيقة':'في وقت الصلاة')+'</span>'
   :'المدينة: <b>'+esc(place.n)+'</b> — <span class="rt">إشعارات النظام موقوفة</span> <button class="ghost sm" id="pnb">تفعيل</button>';
  const b=$('#pnb');if(b)b.onclick=()=>{const nb=$('#notifBtn');if(nb)nb.click()};
 }
-function prayTick(){if(store.get('pAlmDay')!==new Date().toDateString())syncPrayerAlarms()}
-window.__notifyPerm=st=>{toast(st==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات');try{syncPrayerAlarms()}catch(e){}};
+function prayTick(){}   /* الجدولة بقت في أندرويد نفسه، مفيش تجديد من داخل التطبيق */
+window.__notifyPerm=st=>{toast(st==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات');try{alarmCfg()}catch(e){}};
 
 /* ---------- الاختبار ---------- */
 function pdfWorkerUrl(){
@@ -1440,6 +1434,7 @@ qListRender();qHintRender();qMarkLabel();
 
 /* ---------- تشغيل ---------- */
 renderLists();renderPray();draw();check();syncPrayerAlarms();
+try{if(!store.get('updAt')||Date.now()-store.get('updAt')>864e5)setTimeout(()=>checkUpdate(true),2500)}catch(e){}
 setInterval(()=>{renderPray();check();renderPrayStat();prayTick()},15000);
 try{syncAlarms()}catch(e){}
 
@@ -1480,8 +1475,64 @@ function openAdh(k){AM=k;AS=store.get(adhK(AM),{});go('adh');renderAdh()}
 $('#ad_l').addEventListener('click',e=>{const c=e.target.closest('.adh');if(!c)return;const i=+c.dataset.i,d=ADH[i];if((AS[i]||0)>=d.c)return;AS[i]=(AS[i]||0)+1;store.set(adhK(AM),AS);try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}renderAdh();renderAdhHome()});
 document.querySelectorAll('#hseg button').forEach(b=>b.onclick=()=>{AM=b.dataset.m;AS=store.get(adhK(AM),{});renderAdh()});
 $('#ad_x').onclick=()=>{AS={};store.set(adhK(AM),AS);renderAdh();renderAdhHome()};
-$('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>store.set('adhR',e.target.checked);
+$('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adhR',e.target.checked);try{alarmCfg()}catch(_){}};
 renderAdh();renderAdhHome();
+
+/* ---------- التحديث من داخل التطبيق ---------- */
+const APP_VER='3.3', REPO='omaramory7r-afk/smart-study-life-companion-';
+function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
+function httpText(u){const n=window.RafiqAndroid;
+ if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
+ return fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('http');return r.text()})}
+const vnum=v=>String(v).replace(/^v/i,'').split('.').map(x=>parseInt(x,10)||0);
+function vcmp(a,b){const A=vnum(a),B=vnum(b),n=Math.max(A.length,B.length);for(let i=0;i<n;i++){const x=A[i]||0,y=B[i]||0;if(x!==y)return x>y?1:-1}return 0}
+async function checkUpdate(quiet){
+ const box=$('#updRes'),btn=$('#updChk');
+ if(btn){btn.disabled=true;btn.textContent='بيتحقق...'}
+ const say=(h,cls)=>{if(!box)return;box.innerHTML='';if(cls)box.className=cls;const w=document.createElement('div');w.innerHTML=h;box.appendChild(w)};
+ try{
+  const raw=await httpText('https://api.github.com/repos/'+REPO+'/releases/latest');
+  const d=JSON.parse(raw),tag=String(d.tag_name||''),body=String(d.body||''),url=String(d.html_url||'');
+  const at='https://raw.githubusercontent.com/'+REPO+'/'+encodeURIComponent(tag)+'/';
+  let latest='';
+  try{
+   const bg=await httpText(at+'android/app/build.gradle');
+   const mv=/versionName\s+"([^"]+)"/.exec(bg);
+   if(mv)latest=mv[1];
+  }catch(e){}
+  if(!latest){
+   const mv=/version:\s*([0-9]+(?:\.[0-9]+)*)/i.exec(body);
+   if(mv)latest=mv[1];
+  }
+  const mine=myVer();
+  if(!latest){say('تعذّر قراءة رقم الإصدار من جيتهاب.');return}
+  let notes='';
+  try{
+   const wn=await httpText(at+'WHATS_NEW.md');
+   if(wn&&new RegExp('(^|[^0-9.])'+latest.replace(/\./g,'\\.')+'([^0-9.]|$)').test(wn)){
+    notes=wn.split('\n').map(l=>l.replace(/^#+\s*/,'')).filter(l=>l.trim()).join('\n').trim();
+   }
+  }catch(e){}
+  if(!notes){
+   notes=body.split('\n').filter(l=>l.trim()&&!/^(version:|signed apk|size:|sha-256:|certificate)/i.test(l.trim())).join('\n').trim();
+  }
+  if(vcmp(latest,mine)>0){
+   say('<b>في إصدار '+esc(latest)+' أحدث</b>'+(notes?'<div class="mut" style="white-space:pre-wrap;margin-top:6px">'+esc(notes.slice(0,800))+'</div>':''));
+   if(url&&box){const row=document.createElement('div');row.className='row';row.style.marginTop='8px';
+    const b=document.createElement('button');b.className='sm';b.textContent='افتح صفحة الإصدار';b.onclick=()=>{location.href=url};row.appendChild(b);box.appendChild(row)}
+   if(quiet)toast('في إصدار جديد: '+latest);
+  }else{
+   say('أنت على آخر إصدار ('+esc(mine)+').');
+  }
+  store.set('updAt',Date.now());
+ }catch(e){
+  if(!quiet)say('محتاج نت للتحقق من التحديث.');
+ }finally{
+  if(btn){btn.disabled=false;btn.textContent='تحقق من التحديث'}
+ }
+}
+const updNowEl=$('#updNow');if(updNowEl)updNowEl.textContent=myVer();
+const updBtn=$('#updChk');if(updBtn)updBtn.onclick=()=>checkUpdate(false);
 
 /* ---------- المحفوظات: حفظ الملفات والنتائج على الجهاز (IndexedDB) ---------- */
 const LIBT={explain:'شرح',summary:'ملخص',translation:'ترجمة',quiz:'اختبار',hw:'واجب',project:'مشروع',deck:'عرض'};
@@ -1548,14 +1599,41 @@ $('#lb_addq').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$
 document.querySelectorAll('#lbseg button').forEach(b=>b.onclick=()=>{LBM=b.dataset.m;document.querySelectorAll('#lbseg button').forEach(x=>x.classList.toggle('on',x===b));$('#lb_v').innerHTML='';libList()});
 $('#lb_q').oninput=libList;$('#lb_t').onchange=libList;
 document.querySelector('nav button[data-t=lib]').addEventListener('click',()=>setTimeout(libList,0));
-$('#lb_exp').onclick=async()=>dlSave('study-backup.json',JSON.stringify({v:1,docs:await LIB.all('docs'),items:await LIB.all('items')}));
+const b64bytes=b=>{let o='';const C=0x8000;for(let i=0;i<b.length;i+=C)o+=String.fromCharCode.apply(null,b.subarray(i,i+C));return btoa(o)};
+async function saveTextFile(name,text,mime){
+ const n=window.RafiqAndroid;
+ if(n&&n.fileBegin&&n.fileAppend&&n.fileFinish){
+  try{const r=String(n.fileBegin(name,mime||'application/json'));
+   if(r.indexOf('ok:')===0){const id=r.slice(3),b=new TextEncoder().encode(text),C=196608;
+    for(let i=0;i<b.length;i+=C){const st=String(n.fileAppend(id,b64bytes(b.subarray(i,i+C))));if(st!=='ok')throw new Error('append')}
+    if(String(n.fileFinish(id))==='ok'){toast('اتحفظت في التنزيلات: '+name);return true}}
+  }catch(e){}
+ }
+ await dlSave(name,text);return false;
+}
+/* لو تعطّلت قاعدة المحفوظات لأي سبب، النسخة تنزل بالإعدادات والبيانات الأساسية ولا تفشل */
+const withCap=(p,ms,def)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(def),ms))]);
+$('#lb_exp').onclick=async()=>{
+ const ls={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||k==='apiK')continue;const v=localStorage.getItem(k);if(v!=null)ls[k]=v}}catch(e){}
+ const d=new Date(),p2=x=>String(x).padStart(2,'0');
+ const name='lumen-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'.json';
+ const docs=await withCap(LIB.all('docs'),4000,[]);
+ const items=await withCap(LIB.all('items'),4000,[]);
+ const data={app:'lumen',v:2,at:Date.now(),ls:ls,docs:docs||[],items:items||[]};
+ await saveTextFile(name,JSON.stringify(data),'application/json');
+};
 $('#lb_imp').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
+ let restored=false;
  try{const d=JSON.parse(await f.text());let n=0;
+  if(d&&d.ls&&typeof d.ls==='object'){Object.keys(d.ls).forEach(k=>{if(k==='apiK')return;try{localStorage.setItem(k,String(d.ls[k]))}catch(_){}});restored=true;n++}
   for(const x of d.docs||[])if(x&&x.id&&typeof x.text==='string'){await LIB.put('docs',{id:String(x.id),name:String(x.name||''),text:x.text,created:+x.created||Date.now()});n++}
   for(const x of d.items||[])if(x&&x.id&&LIBT[x.type]){await LIB.put('items',Object.assign({},x,{id:String(x.id),html:libClean(String(x.html||''))}));n++}
-  toast('تم الاستيراد: '+n)}catch(err){toast('ملف النسخة الاحتياطية غير صالح')}
- e.target.value='';libRefresh()};
+  toast('تم الاستيراد: '+n+(restored?' — هيتم تحديث الشاشة':''))
+ }catch(err){toast('ملف النسخة الاحتياطية غير صالح')}
+ e.target.value='';
+ if(restored){setTimeout(()=>{try{location.reload()}catch(_){}},900);return}
+ libRefresh()};
 $('#lb_clr').onclick=e=>arm(e.currentTarget,async()=>{await LIB.clear('items');await LIB.clear('docs');$('#lb_v').innerHTML='';libRefresh()});
 libPickers();
 

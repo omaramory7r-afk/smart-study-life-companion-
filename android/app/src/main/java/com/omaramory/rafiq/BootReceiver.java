@@ -14,6 +14,10 @@ public class BootReceiver extends BroadcastReceiver {
                 Reminders.restore(c);
             } catch (Exception ignored) {
             }
+            try {
+                Auto.rearm(c, true);
+            } catch (Exception ignored) {
+            }
         }
     }
 }

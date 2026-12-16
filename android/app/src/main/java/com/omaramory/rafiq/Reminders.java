@@ -79,13 +79,13 @@ final class Reminders {
         return PendingIntent.getBroadcast(c, code, i, flags);
     }
 
-    static void schedule(Context c, long id, String title, String body, long at) {
+    /* المنبّه الفعلي في أندرويد: دقيق لو مسموح، وإلا أقرب منبّه ممكن */
+    static void armAt(Context c, PendingIntent pi, long at) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) {
             return;
         }
         long when = Math.max(at, System.currentTimeMillis() + 1000L);
-        PendingIntent pi = intentFor(c, id, title, body, at);
         boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
         try {
             if (exact) {
@@ -103,6 +103,10 @@ final class Reminders {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    static void schedule(Context c, long id, String title, String body, long at) {
+        armAt(c, intentFor(c, id, title, body, at), at);
         save(c, id, title, body, at);
     }
 

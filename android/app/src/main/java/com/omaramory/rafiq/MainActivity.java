@@ -377,6 +377,78 @@ public class MainActivity extends Activity {
             }
         }
 
+        /* الواجهة تبعت المدينة والطريقة والجدول، وأندرويد يجدول كل التنبيهات بنفسه */
+        @JavascriptInterface
+        public String configureAlarms(String json) {
+            try {
+                Auto.configure(MainActivity.this, json);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public int alarmCount() {
+            try {
+                return Auto.count(MainActivity.this);
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return pi.versionName == null ? "" : pi.versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /* قراءة نص من جيتهاب فقط، لفحص التحديث من داخل التطبيق */
+        @JavascriptInterface
+        public String httpGet(String url) {
+            java.net.HttpURLConnection con = null;
+            try {
+                if (url == null || !(url.startsWith("https://api.github.com/") || url.startsWith("https://raw.githubusercontent.com/"))) {
+                    return "error:url";
+                }
+                con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                con.setConnectTimeout(8000);
+                con.setReadTimeout(8000);
+                con.setRequestProperty("Accept", "application/vnd.github+json");
+                con.setRequestProperty("User-Agent", "Lumen-Android");
+                int code = con.getResponseCode();
+                if (code != 200) {
+                    return "error:http" + code;
+                }
+                java.io.InputStream in = con.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int r, total = 0;
+                while ((r = in.read(buf)) > 0) {
+                    total += r;
+                    if (total > 200000) {
+                        break;
+                    }
+                    bos.write(buf, 0, r);
+                }
+                in.close();
+                return new String(bos.toByteArray(), "UTF-8");
+            } catch (Exception e) {
+                return "error:" + e.getMessage();
+            } finally {
+                if (con != null) {
+                    try {
+                        con.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+
         @JavascriptInterface
         public String ttsSpeak(String text, String lang, float rate) {
             if (tts == null || !ttsReady) {
