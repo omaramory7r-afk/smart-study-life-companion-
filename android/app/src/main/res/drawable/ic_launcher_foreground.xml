@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon foreground: the same straight L, centred in the 66dp safe zone
+     of the 108dp canvas (31..77 across, 30..78 down), so no launcher mask clips it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#F7F9FF" android:pathData="M47,31 L61,31 L59,73 L49,73 Z" />
-    <path android:fillColor="#F7F9FF" android:pathData="M49,65 L73,65 A4,4 0 0 1 77,69 A4,4 0 0 1 73,73 L49,73 Z" />
-    <path android:fillColor="#F7F9FF" android:pathData="M47,31 A7,4.6 0 0 1 61,31 A7,4.6 0 0 1 47,31 Z" />
-    <path android:fillColor="#F2B134" android:pathData="M49.6,31 A4.4,4.4 0 1 0 58.4,31 A4.4,4.4 0 1 0 49.6,31 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M31,30 L43,30 L43,66 L77,66 L77,78 L31,78 Z" />
 </vector>

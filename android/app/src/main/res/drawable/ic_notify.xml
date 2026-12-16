@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar / notification small icon: a plain white L on transparent, 24dp,
+     4dp stroke, drawn inside the 24dp safe box. Android tints it, so the shape
+     has to read at 24px on its own: no slant, no serif, no fine detail. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:pathData="M8,3 L16,3 L14.6,17 L9.4,17 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M9.4,14 L17,14 A2,2 0 0 1 19,16 A2,2 0 0 1 17,18 L9.4,18 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M5,3 L9,3 L9,17 L19,17 L19,21 L5,21 Z" />
 </vector>
