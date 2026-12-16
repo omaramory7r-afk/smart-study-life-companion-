@@ -562,17 +562,20 @@ function matchPage(pages,text){
   if(sc>best){best=sc;bi=i+1}}
  return best>=2?bi:0;
 }
-function secPage(d,sec){
+function secPage(d,sec,idx,total){
  if(!d||!d.pdf||!d.pages||!d.pages.length)return 0;
- const hint=parseInt(sec&&sec.page,10);
- if(hint>=1&&hint<=d.pages.length)return hint;
- return matchPage(d.pages,((sec&&sec.h)||'')+' '+((sec&&sec.explain)||''));
+ const n=d.pages.length,hint=parseInt(sec&&sec.page,10);
+ if(hint>=1&&hint<=n)return hint;
+ const m=matchPage(d.pages,((sec&&sec.h)||'')+' '+((sec&&sec.explain)||''));
+ if(m)return m;
+ if(total>0&&idx>=0)return Math.min(n,Math.max(1,Math.round((idx+1)*n/total)));
+ return 0;
 }
 function fillFigs(box,d,r){
  if(!d||!d.pdf||!d.pages||!d.pages.length)return;
  (r.sections||[]).forEach((sec,si)=>{
   const slot=box.querySelector('.sfig[data-si="'+si+'"]');if(!slot)return;
-  const pg=secPage(d,sec);if(!pg)return;
+  const pg=secPage(d,sec,si,(r.sections||[]).length);if(!pg)return;
   pageImg(d.pdf,pg).then(u=>{
    slot.innerHTML='<img src="'+u+'" alt=""><div class="cap">صفحة '+pg+'</div>';
    const im=slot.querySelector('img');im.onclick=()=>im.classList.toggle('big');
@@ -726,7 +729,7 @@ const V={S:[],i:0,playing:false,rate:1,lang:'en-US',tok:0,pdf:null,pages:null,im
 function vChunks(t){const out=[];let cur='';String(t).split(/(?<=[.!?؟۔。\n])\s+/).forEach(s=>{if(cur&&(cur+' '+s).length>180){out.push(cur);cur=s}else cur=cur?cur+' '+s:s});if(cur)out.push(cur);return out.filter(x=>x.trim())}
 function vidScenes(name,r,pdf,pages){
  const S=[{t:(name||'').replace(/\.[^.]+$/,''),b:r.overview||'',x:'',say:r.overview||'',pg:pdf?1:0}];
- (r.sections||[]).forEach(s=>S.push({t:s.h||'',b:s.explain||'',x:s.example||'',say:[s.h,s.explain,s.example?PT('مثال')+': '+s.example:''].filter(Boolean).join('. '),pg:secPage({pdf:pdf,pages:pages},s)}));
+ (r.sections||[]).forEach((s,si)=>S.push({t:s.h||'',b:s.explain||'',x:s.example||'',say:[s.h,s.explain,s.example?PT('مثال')+': '+s.example:''].filter(Boolean).join('. '),pg:secPage({pdf:pdf,pages:pages},s,si,(r.sections||[]).length)}));
  if((r.terms||[]).length)S.push({t:PT('مصطلحات مهمة'),b:r.terms.map(x=>'• '+(x.t||'')+' — '+(x.d||'')).join('\n'),x:'',say:r.terms.map(x=>(x.t||'')+'. '+(x.d||'')).join('. ')});
  if((r.think||[]).length)S.push({t:PT('اسأل نفسك'),b:r.think.map(x=>'• '+x).join('\n'),x:'',say:r.think.join('. ')});
  return S.filter(s=>s.t||s.b);
