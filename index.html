@@ -778,12 +778,12 @@ function pdfExplain(name,r,btn,doc){
  return pdfMake(base+'-explanation',btn,/[\u0600-\u06FF]/.test(all),async (put,putImage,brk)=>{
   put(base,44,true,'#0A60D6',24);
   put(PT('الفكرة العامة'),34,true,'#4F46E5',8);put(r.overview||'',28,false,'#161A3A',30);
-  const SEC=r.sections||[],used={};
+  const SEC=r.sections||[],claimed={};SEC.forEach(x=>{if(x.page)claimed[x.page]=1});
   for(let si=0;si<SEC.length;si++){const s=SEC[si];
    if(brk)brk(170);
    put(s.h||'',32,true,'#161A3A',6);put(s.explain||'',28,false,'#161A3A',10);
    try{const pno=secPage(doc,s,si,SEC.length);
-    if(pno&&putImage&&!used[pno]){used[pno]=1;const pdf=await ensurePdf(doc);
+    if(pno&&putImage&&(s.page||!claimed[pno])){const pdf=await ensurePdf(doc);
      if(pdf){const url=await pageImg(pdf,pno);await putImage(url,PT('صفحة')+' '+pno);
       const c=PGC.get(pdf);if(c)c.delete(pno)}}}catch(e){}
    if(s.example){put(PT('مثال'),26,true,'#16813A',4);put(s.example,26,false,'#3A4A6B',28)}}
