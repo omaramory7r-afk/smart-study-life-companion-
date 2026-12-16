@@ -224,10 +224,10 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <h2>مواقيت الصلاة</h2>
   <div class="card">
     <div class="row"><select id="city"></select><button class="fit" id="geo">موقعي</button></div>
-    <div class="row"><select id="meth"><option value="mwl">رابطة العالم الإسلامي</option><option value="egy">الهيئة المصرية</option><option value="umq">أم القرى</option><option value="na">أمريكا الشمالية</option></select></div>
+    <div class="row"><select id="meth"><option value="mwl">رابطة العالم الإسلامي</option><option value="egy">الهيئة المصرية</option><option value="umq">أم القرى</option><option value="na">أمريكا الشمالية</option></select><select id="lead" style="flex:0 0 42%;max-width:42%"><option value="0">في وقت الصلاة</option><option value="5">قبلها 5 دقائق</option><option value="10">قبلها 10 دقائق</option><option value="15">قبلها 15 دقيقة</option><option value="20">قبلها 20 دقيقة</option><option value="30">قبلها 30 دقيقة</option></select></div>
     <div id="pt"></div>
     <div class="mut" id="pstat"></div>
-    <div class="mut" id="pnote">تُحسب المواقيت داخل الجهاز بحسب إحداثيات موقعك. الإشعارات تُجدوَل في نظام أندرويد، فتعمل حتى لو التطبيق مقفول.</div>
+    <div class="mut" id="pnote">تُحسب المواقيت داخل الجهاز بحسب إحداثيات موقعك. الإشعارات تُجدوَل في نظام أندرويد، فتعمل حتى لو التطبيق مقفول، وتسبق الصلاة بالمدة التي تختارها. إذا كان وقت الصلاة أقرب من هذه المدة فلن يصل تنبيه مسبق لها.</div>
   </div>
 </section>
 <section id="quran" class="sec">
@@ -462,10 +462,13 @@ const fired=new Set();
 function check(){const n=new Date(),nm=n.getHours()*60+n.getMinutes(),k=n.toDateString();
  plan.forEach(b=>{const df=b.start-nm,id=k+b.d+b.start;if(b.d===n.getDay()&&df>0&&df<=10&&!fired.has(id)){fired.add(id);notify('بعد 10 دقائق',b.sub,1)}});
  evs.forEach(e=>{const df=e.at-Date.now();if(df>0&&df<=6e5&&!fired.has(e.id)){fired.add(e.id);notify('بعد 10 دقائق',e.n,1,!!vAlarm())}});
- const t=times(n);if(!vAlarm())PN.forEach((p,i)=>{if(i===1||isNaN(t[i]))return;const id=k+'p'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify('حان وقت الصلاة',p,1)}});if(store.get('adhR',true))[[1,'أذكار الصباح'],[3,'أذكار المساء']].forEach(([i,ttl])=>{if(isNaN(t[i]))return;const id=k+'a'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify(ttl,'لا تنسَ أذكارك',1)}})}
+ const t=times(n);if(!vAlarm()){const ld=leadMin();PN.forEach((p,i)=>{if(i===1||isNaN(t[i]))return;const id=k+'p'+i;const tgt=(((Math.floor(t[i]*60)-ld)%1440)+1440)%1440;if(tgt===nm&&!fired.has(id)){fired.add(id);notify(ld>0?leadTitle(i,ld):'حان وقت الصلاة',ld>0?('موعدها '+fmt(t[i])+' · '+place.n):p,1)}})}if(store.get('adhR',true))[[1,'أذكار الصباح'],[3,'أذكار المساء']].forEach(([i,ttl])=>{if(isNaN(t[i]))return;const id=k+'a'+i;if(Math.floor(t[i]*60)%1440===nm&&!fired.has(id)){fired.add(id);notify(ttl,'لا تنسَ أذكارك',1)}})}
 
 /* ---------- الصلاة ---------- */
 const PN=['الفجر','الشروق','الظهر','العصر','المغرب','العشاء'];
+function leadMin(){const el=$('#lead');const v=el?+el.value:+store.get('lead',15);return isNaN(v)?15:Math.max(0,Math.min(60,Math.round(v)))}
+function leadTitle(i,m){return m>0?PN[i]+' بعد '+m+(m<=10?' دقائق':' دقيقة'):'حان وقت صلاة '+PN[i]}
+function leadBody(i,h,m){return m>0?'موعدها '+fmt(h)+' · '+place.n:place.n+' · '+fmt(h)}
 const M={mwl:[18,17],egy:[19.5,17.5],umq:[18.5,'90'],na:[15,15]};
 function times(date){const {lat,lng}=place,tz=-date.getTimezoneOffset()/60,fh=x=>((x%24)+24)%24;
  const jd=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate(),12)/864e5+2440587.5,d=jd-2451545;
@@ -483,6 +486,8 @@ function renderPray(){const n=new Date(),nm=n.getHours()*60+n.getMinutes()+n.get
 $('#city').innerHTML=CITIES.map((c,i)=>`<option value="${i}">${c[0]}</option>`).join('')+'<option value="x">موقعي الحالي</option>';
 const ci=CITIES.findIndex(c=>c[0]===place.n);$('#city').value=ci>=0?ci:'x';
 $('#meth').value=store.get('meth','mwl');
+$('#lead').value=String(store.get('lead',15));
+$('#lead').onchange=()=>{store.set('lead',+$('#lead').value);renderPrayStat();syncPrayerAlarms()};
 $('#city').onchange=()=>{const v=$('#city').value;if(v==='x')return $('#geo').click();const c=CITIES[v];place={n:c[0],lat:c[1],lng:c[2]};store.set('place',place);renderPray();syncPrayerAlarms()};
 $('#meth').onchange=()=>{store.set('meth',$('#meth').value);renderPray();syncPrayerAlarms()};
 $('#geo').onclick=()=>{if(!navigator.geolocation)return toast('تحديد الموقع غير متاح، اختر مدينتك');
@@ -495,13 +500,14 @@ function pMs(day,h){const b=new Date(day);b.setHours(0,0,0,0);return b.getTime()
 function syncPrayerAlarms(){
  const n=vAlarm();if(!n||!n.scheduleReminder){renderPrayStat();return}
  store.get('pAlm',[]).forEach(o=>{try{n.cancelReminder(o.id)}catch(e){}});
- const out=[],now=Date.now();
+ const out=[],now=Date.now(),lead=leadMin();
  for(let d=0;d<PALM_DAYS;d++){
   const day=new Date();day.setHours(12,0,0,0);day.setDate(day.getDate()+d);
   let t;try{t=times(day)}catch(e){continue}
-  PSCH.forEach(i=>{if(!(t[i]>=0&&t[i]<24))return;const at=pMs(day,t[i]);if(at<now+60000)return;
+  PSCH.forEach(i=>{if(!(t[i]>=0&&t[i]<24))return;const pAt=pMs(day,t[i]),at=pAt-lead*60000;
+   if(at<now+60000)return;   /* الصلاة داخل النافذة: لا تنبيه مسبق متأخر */
    const id=PALM_BASE+d*10+i;
-   try{n.scheduleReminder(id,'حان وقت صلاة '+PN[i],place.n+' · '+fmt(t[i]),at);out.push({id:id,at:at})}catch(e){}});
+   try{n.scheduleReminder(id,leadTitle(i,lead),leadBody(i,t[i],lead),at);out.push({id:id,at:at,atPrayer:pAt,lead:lead})}catch(e){}});
  }
  store.set('pAlm',out);store.set('pAlmDay',new Date().toDateString());renderPrayStat();
 }
@@ -511,7 +517,7 @@ function renderPrayStat(){
  if(!n){el.innerHTML='المدينة: <b>'+esc(place.n)+'</b> — التنبيه داخل التطبيق فقط على المتصفح.';return}
  let ok=true;try{ok=(String(n.notifyState?n.notifyState():'granted')==='granted')}catch(e){}
  el.innerHTML=ok
-  ?'المدينة: <b>'+esc(place.n)+'</b> — <span class="gt">الإشعارات مفعّلة · '+c+' تنبيهًا مجدولًا</span>'
+  ?'المدينة: <b>'+esc(place.n)+'</b> — <span class="gt">الإشعارات مفعّلة · '+c+' تنبيهًا مجدولًا · '+(leadMin()>0?'قبل الصلاة '+leadMin()+' دقيقة':'في وقت الصلاة')+'</span>'
   :'المدينة: <b>'+esc(place.n)+'</b> — <span class="rt">إشعارات النظام موقوفة</span> <button class="ghost sm" id="pnb">تفعيل</button>';
  const b=$('#pnb');if(b)b.onclick=()=>{const nb=$('#notifBtn');if(nb)nb.click()};
 }
