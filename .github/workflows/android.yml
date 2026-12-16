@@ -43,6 +43,11 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/keystore/rafiq.jks
           ls -l android/keystore/rafiq.jks
 
+      - name: Drop duplicate uploads whose names contain spaces
+        run: |
+          find android/app/src/main/res -name '* (*' -print -delete
+          ls android/app/src/main/res/mipmap-hdpi
+
       - name: Build signed APKs
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
