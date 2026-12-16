@@ -158,6 +158,11 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 #qBody .qnum{font-family:Amiri,serif;font-size:.85em;color:var(--acc);padding:0 4px;white-space:nowrap;font-weight:400}
 #qBody .qbasm{text-align:center;font-size:1.02em;margin:0 0 10px}
 #qList .qs{cursor:pointer}
+#qBody .qnum{cursor:pointer}
+#qBody .qay.qmk{background:linear-gradient(transparent 58%,rgba(242,177,52,.34) 0);border-radius:4px}
+#qBody .qay.qmk .qnum{color:#B4761B}
+#qBody .qmkb{display:inline-block;vertical-align:middle;margin:0 3px 0 1px}
+#qBody .qmkb svg{width:.8em;height:.8em;fill:#E0A11E;display:inline-block}
 #qList .qs:hover{background:var(--field);border-radius:10px}
 </style>
 </head>
@@ -244,6 +249,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="card" style="padding:10px 12px">
       <div class="row"><button class="ghost sm fit" id="qBack">→ السور</button><b class="fit" id="qTitle" style="text-align:center;font-family:Amiri,serif;font-size:19px"></b><button class="ghost sm fit" id="qPrev">›</button><button class="ghost sm fit" id="qNext">‹</button></div>
       <div class="row"><button class="ghost sm fit" id="qMinus">أ−</button><button class="ghost sm fit" id="qPlus">أ+</button><span class="mut fit" id="qMeta" style="text-align:center"></span></div>
+      <div class="mut" id="qMk" style="font-size:12.5px;text-align:center;margin-top:6px;line-height:1.6"></div>
     </div>
     <div class="card" id="qBody"></div>
   </div>
@@ -1361,17 +1367,36 @@ const qar=n=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[+d]);
 let qCur=0;
 function qHintRender(){const p=store.get('qPos',null),el=$('#qHint');if(!el)return;
  el.textContent=p?('آخر قراءة: سورة '+QURAN[p.s-1][0]+' — الآية '+qar(p.a)):'١١٤ سورة كاملة، تعمل بدون إنترنت.';}
-function qListRender(){const v=($('#qSrch').value||'').trim(),num=/^[0-9]+$/.test(v)?+v:0;
+function qListRender(){const v=($('#qSrch').value||'').trim(),num=/^[0-9]+$/.test(v)?+v:0,mk=qMark();
+ const cb=$('#qCont');if(cb)cb.textContent=mk?'روح للعلامة':'متابعة القراءة';
  const rows=QURAN.map((s,i)=>({i:i,s:s})).filter(o=>!v||(num?o.i===num-1:o.s[0].indexOf(v)>=0)||String(o.i+1)===v);
- $('#qList').innerHTML=rows.map(o=>'<div class="item qs" data-i="'+(o.i+1)+'"><span><span class="pill">'+qar(o.i+1)+'</span> <b style="font-family:Amiri,serif;font-size:19px">'+esc(o.s[0])+'</b></span><span class="mut">'+esc(o.s[1])+' · '+qar(o.s[2].length)+' آية</span></div>').join('')||'<div class="mut">لا نتيجة</div>';
+ $('#qList').innerHTML=rows.map(o=>'<div class="item qs" data-i="'+(o.i+1)+'"><span><span class="pill">'+qar(o.i+1)+'</span> <b style="font-family:Amiri,serif;font-size:19px">'+esc(o.s[0])+'</b></span><span class="mut">'+(mk&&mk.s===o.i+1?'<span style="color:#E0A11E;vertical-align:-2px;display:inline-block;margin:0 4px">'+QMK_SVG+'</span>':'')+esc(o.s[1])+' · '+qar(o.s[2].length)+' آية</span></div>').join('')||'<div class="mut">لا نتيجة</div>';
  $('#qList').querySelectorAll('.qs').forEach(e=>{e.onclick=()=>qOpen(+e.dataset.i,0)});}
+const QMK_SVG='<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>';
+function qMark(){try{return store.get('qMark',null)}catch(e){return null}}
+function qMarkLabel(){const el=$('#qMk');if(!el)return;const m=qMark();
+ el.innerHTML=m?('علامتك: سورة <b>'+esc(QURAN[m.s-1][0])+'</b> — الآية '+qar(m.a)+' · اضغط رقم الآية عشان تشيلها'):'اضغط رقم الآية عشان تحطّ عليها علامة وترجع لها بعدين.';}
+function qMarkPaint(){const m=qMark();
+ $('#qBody').querySelectorAll('.qay').forEach(sp=>{sp.classList.remove('qmk');const b=sp.querySelector('.qmkb');if(b)b.remove()});
+ if(!m||m.s!==qCur)return;
+ const el=document.getElementById('qa'+m.a);if(!el)return;
+ el.classList.add('qmk');
+ const bd=document.createElement('span');bd.className='qmkb';bd.innerHTML=QMK_SVG;
+ const num=el.querySelector('.qnum');if(num)el.insertBefore(bd,num);else el.appendChild(bd);}
+function qMarkToggle(a){const m=qMark();
+ if(m&&m.s===qCur&&m.a===a){store.set('qMark',null);toast('تم إزالة العلامة');}
+ else{store.set('qMark',{s:qCur,a:a,t:Date.now()});toast('العلامة على سورة '+QURAN[qCur-1][0]+' — الآية '+qar(a));}
+ qMarkPaint();qMarkLabel();qHintRender();qListRender();}
 function qOpen(n,ay){const s=QURAN[n-1];if(!s)return;qCur=n;
+ const mk0=qMark();if(!ay&&mk0&&mk0.s===n)ay=mk0.a;
  $('#qIdx').hidden=true;$('#qRead').hidden=false;
  $('#qTitle').textContent='سورة '+s[0];
  $('#qMeta').textContent=s[1]+' · '+qar(s[2].length)+' آية';
  $('#qBody').style.fontSize=store.get('qFsz',22)+'px';
  const bs=(n!==1&&n!==9)?'<div class="qbasm">'+QBASM+'</div>':'';
  $('#qBody').innerHTML=bs+s[2].map((t,i)=>'<span class="qay" id="qa'+(i+1)+'">'+esc(t)+' <span class="qnum">﴿'+qar(i+1)+'﴾</span></span> ').join('');
+ $('#qBody').querySelectorAll('.qay').forEach((sp,idx)=>{const num=sp.querySelector('.qnum');if(num)num.onclick=ev=>{ev.stopPropagation();qMarkToggle(idx+1)}});
+ qMarkPaint();qMarkLabel();
  store.set('qPos',{s:n,a:ay||1,t:Date.now()});qHintRender();
  scrollTo(0,0);
  if(ay&&ay>1)setTimeout(()=>{const el=document.getElementById('qa'+ay);if(el)el.scrollIntoView({block:'center'})},60);}
@@ -1386,9 +1411,9 @@ $('#qPrev').onclick=()=>{if(qCur>1)qOpen(qCur-1,0)};
 $('#qNext').onclick=()=>{if(qCur<114)qOpen(qCur+1,0)};
 $('#qPlus').onclick=()=>{const f=Math.min(34,store.get('qFsz',22)+2);store.set('qFsz',f);$('#qBody').style.fontSize=f+'px'};
 $('#qMinus').onclick=()=>{const f=Math.max(16,store.get('qFsz',22)-2);store.set('qFsz',f);$('#qBody').style.fontSize=f+'px'};
-$('#qCont').onclick=()=>{const p=store.get('qPos',null);qOpen(p?p.s:1,p?p.a:1)};
+$('#qCont').onclick=()=>{const m=qMark(),p=store.get('qPos',null);if(m)return qOpen(m.s,m.a);qOpen(p?p.s:1,p?p.a:1)};
 document.querySelector('nav button[data-t=quran]').addEventListener('click',()=>{qHintRender();qListRender()});
-qListRender();qHintRender();
+qListRender();qHintRender();qMarkLabel();
 
 
 /* ---------- تشغيل ---------- */
