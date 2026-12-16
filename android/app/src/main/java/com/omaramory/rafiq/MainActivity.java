@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +25,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -309,6 +312,23 @@ public class MainActivity extends Activity {
             }
         }
 
+
+        @JavascriptInterface
+        public String widgetUpdate(String json) {
+            try {
+                JSONObject o = new JSONObject(json == null ? "{}" : json);
+                SharedPreferences.Editor e = getSharedPreferences(Widget.PREFS, 0).edit();
+                e.putString("head", o.optString("head", ""));
+                e.putString("time", o.optString("time", ""));
+                e.putString("wird", o.optString("wird", ""));
+                e.putString("foot", o.optString("foot", ""));
+                e.apply();
+                Widget.refresh(MainActivity.this);
+                return "ok";
+            } catch (Exception ex) {
+                return "error";
+            }
+        }
         @JavascriptInterface
         public String notifyState() {
             try {
