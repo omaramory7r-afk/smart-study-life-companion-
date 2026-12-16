@@ -1,6 +1,12 @@
 name: android-apk
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,11 +42,6 @@ jobs:
           mkdir -p android/keystore
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/keystore/rafiq.jks
           ls -l android/keystore/rafiq.jks
-
-      - name: Drop duplicate uploads whose names contain spaces
-        run: |
-          find android/app/src/main/res -name '* (*' -print -delete
-          ls android/app/src/main/res/mipmap-hdpi
 
       - name: Build signed APKs
         env:
