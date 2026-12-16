@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 
 final class Notifier {
@@ -59,13 +61,28 @@ final class Notifier {
             b = new Notification.Builder(c);
             b.setPriority(Notification.PRIORITY_HIGH);
         }
-        b.setSmallIcon(R.drawable.ic_notify)
+        b.setSmallIcon(R.drawable.ic_stat_lumen)
+                .setLargeIcon(large(c))
                 .setContentTitle(title == null ? "Lumen" : title)
                 .setContentText(body == null ? "" : body)
                 .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
                 .setAutoCancel(true)
                 .setContentIntent(tap);
         nm.notify(code, b.build());
+    }
+
+    private static Bitmap largeIcon;
+
+    /* The colour artwork on the notification itself; the small icon is only the
+       tinted silhouette, which is all the system allows in the status bar. */
+    private static Bitmap large(Context c) {
+        if (largeIcon == null) {
+            try {
+                largeIcon = BitmapFactory.decodeResource(c.getResources(), R.drawable.ic_large);
+            } catch (Exception ignored) {
+            }
+        }
+        return largeIcon;
     }
 
     static void clear(Context c, long id) {
