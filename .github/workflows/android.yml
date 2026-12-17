@@ -1,12 +1,6 @@
 name: android-apk
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'android/**'
-      - 'index.html'
-      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check the app's JavaScript before building
+        run: node .github/scripts/check-inline-js.mjs index.html
 
       - uses: actions/setup-java@v4
         with:
