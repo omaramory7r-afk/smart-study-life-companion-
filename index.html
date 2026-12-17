@@ -220,6 +220,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div id="gWeak"></div>
     <div class="mut">بنحسب آخر ٣ درجات لكل مادة. ٧٠٪ هو الوزن العادي (×1.00)، واللي تحته وزنه بيزيد وبياخد نصيب أكبر من الجدول، زي ما تاريخ الامتحان بيعمل بالظبط.</div>
   </div>
+  <div class="card" id="nextCard"></div>
   <div id="planV"></div>
   <div class="card" id="focusCard"></div>
   <div class="card" id="behindCard"></div>
@@ -473,7 +474,42 @@ function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)
 function vNotif(){try{return (window.RafiqAndroid&&window.RafiqAndroid.notify)?window.RafiqAndroid:null}catch(e){return null}}
 function notify(t,b,quiet,noTray){toast(t+' — '+b);if(quiet)beep();try{if(window.Notification&&Notification.permission==='granted'){new Notification(t,{body:b,silent:true});return}}catch(e){}if(!window.Notification&&!noTray){const n=vNotif();if(n)try{n.notify(t,b)}catch(e){}}}
 const mins=t=>{const [h,m]=t.split(':');return +h*60+ +m},hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+/* ---------- جلسة النهاردة الجاية: نفس الحساب اللي الويدجت بيعمله على الجهاز ---------- */
+function studyNext(list,nowDow,nowMin){
+ const P=(list||[]).filter(b=>b&&typeof b.start==='number'&&typeof b.end==='number'&&b.end>b.start);
+ for(let k=0;k<7;k++){
+  const d=((nowDow+k)%7+7)%7;
+  const day=P.filter(b=>b.d===d).slice().sort((a,b)=>a.start-b.start);
+  for(let i=0;i<day.length;i++){
+   const b=day[i];
+   if(k===0){
+    if(nowMin>=b.start&&nowMin<b.end)return {sub:b.sub||'',start:b.start,end:b.end,off:0,live:true,left:b.end-nowMin};
+    if(b.start>nowMin)return {sub:b.sub||'',start:b.start,end:b.end,off:0,live:false,left:b.start-nowMin};
+   }else{
+    return {sub:b.sub||'',start:b.start,end:b.end,off:k,live:false,left:null};
+   }
+  }
+ }
+ return null;
+}
+function studyWhen(ns,nowDow){
+ if(!ns)return '';
+ if(ns.off===0)return hm(ns.start)+(ns.live?'–'+hm(ns.end):'');
+ if(ns.off===1)return 'بكرة '+hm(ns.start);
+ return DAYS[((nowDow+ns.off)%7+7)%7]+' '+hm(ns.start);
+}
+function studyLeftTxt(ns){
+ if(!ns||ns.left==null)return '';
+ if(ns.live)return 'فاضل '+nAr(ns.left)+' دقيقة';
+ if(ns.left<1)return 'دلوقتي';
+ if(ns.left<60)return 'بعد '+nAr(ns.left)+' دقيقة';
+ const h=Math.floor(ns.left/60),m=ns.left%60;
+ return 'بعد '+nAr(h)+' ساعة'+(m?' و'+nAr(m)+' دقيقة':'');
+}
+/* فتح التطبيق على تبويب معيّن من الويدجت أو من الرابط */
+function openTab(t){try{if(t&&document.querySelector('nav button[data-t="'+t+'"]'))go(t)}catch(e){}}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.sec').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');scrollTo(0,0)});
+try{const h=(location.hash||'').replace('#','').trim();if(h)document.addEventListener('DOMContentLoaded',()=>openTab(h))}catch(e){}
 async function ai(prompt){const s=window.claude&&await claude.use('sample');if(!s)throw{code:'unavailable',message:'أضف مفتاح Gemini من الإعدادات أولًا.'};return s.json(prompt)}
 function errMsg(e){return e&&e.code==='not_granted'?'لم تُمنح صلاحية الذكاء الاصطناعي.':(e&&e.message)||'حدث خطأ، حاول مجددًا.'}
 
@@ -608,6 +644,11 @@ function renderLists(){
    '<div class="mut">'+nAr(bh.length)+' جلسة من أول الأسبوع</div>'+bh.map(x=>`<div class="item"><span><b>${esc(x.b.sub)}</b> <span class="mut">${DAYS[x.b.d]} ${hm(x.b.start)} · ${x.dt.toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})}</span></span><button class="ghost sm" data-behind="${bid(x.b)}">خلصتها</button></div>`).join('')
    :'<div class="mut">مفيش جلسة فاتت عليك الأسبوع ده. كمّل كده.</div>');
   bc.querySelectorAll('[data-behind]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.behind);if(b)sessToggle(b,occDate(b.d))})}
+ const nc=$('#nextCard');
+ if(nc){const nw=new Date(),ns=studyNext(plan,nw.getDay(),nw.getHours()*60+nw.getMinutes());
+  nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">نفس اللي الويدجت بيوريه</span></h3>'+
+   (ns?'<div class="item"><span><b>'+esc(ns.sub||'—')+'</b> <span class="mut">'+studyWhen(ns,nw.getDay())+'</span></span><span class="mut">'+studyLeftTxt(ns)+'</span></div>'
+     :'<div class="mut">مفيش جلسات متوزّعة. وزّع الجدول وهتلاقي جلسة النهاردة هنا.</div>')}
  focusRender();statsRender();gradesRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
@@ -705,7 +746,7 @@ $('#geo').onclick=()=>{if(!navigator.geolocation)return toast('تحديد الم
 function vSched(){try{const n=window.RafiqAndroid;return (n&&n.configureAlarms)?n:null}catch(e){return null}}
 function alarmCfg(){
  const n=vSched();if(!n){renderPrayStat();return false}
- try{n.configureAlarms(JSON.stringify({lat:place.lat,lng:place.lng,meth:store.get('meth','mwl'),lead:leadMin(),place:place.n,adh:store.get('adhR',true)?1:0,plan:(plan||[]).map(b=>({d:b.d,start:b.start,sub:b.sub||''}))}))}catch(e){}
+ try{n.configureAlarms(JSON.stringify({lat:place.lat,lng:place.lng,meth:store.get('meth','mwl'),lead:leadMin(),place:place.n,adh:store.get('adhR',true)?1:0,plan:(plan||[]).map(b=>({d:b.d,start:b.start,end:b.end,sub:b.sub||''}))}))}catch(e){}
  renderPrayStat();return true;
 }
 const syncPrayerAlarms=alarmCfg;

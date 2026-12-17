@@ -151,7 +151,10 @@ public class MainActivity extends Activity {
         });
 
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        String startTab = tabFrom(getIntent());
+        web.loadUrl(startTab == null
+                ? "file:///android_asset/index.html"
+                : "file:///android_asset/index.html#" + startTab);
         Notifier.ensureChannel(this);
         initTts();
     }
@@ -698,5 +701,31 @@ public class MainActivity extends Activity {
             tts = null;
         }
         super.onDestroy();
+    }
+
+    /* التبويب المطلوب فتح التطبيق عليه (من ويدجت المذاكرة) */
+    private String tabFrom(Intent i) {
+        try {
+            if (i == null) return null;
+            String t = i.getStringExtra("tab");
+            if (t == null) return null;
+            t = t.trim();
+            return t.matches("[a-z]{2,10}") ? t : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        try {
+            setIntent(intent);
+            final String t = tabFrom(intent);
+            if (t != null && web != null) {
+                web.evaluateJavascript("try{go('" + t + "')}catch(e){}", null);
+            }
+        } catch (Exception ignored) {
+        }
     }
 }

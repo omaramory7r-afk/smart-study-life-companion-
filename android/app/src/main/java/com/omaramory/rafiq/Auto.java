@@ -113,6 +113,8 @@ final class Auto {
             ensureMaintenance(c);
             Widget.refresh(c);
             Widget.scheduleTick(c);
+            StudyWidget.refresh(c);
+            StudyWidget.scheduleTick(c);
             return;
         }
 
@@ -221,6 +223,8 @@ final class Auto {
         ensureMaintenance(c);
         Widget.refresh(c);
         Widget.scheduleTick(c);
+        StudyWidget.refresh(c);
+        StudyWidget.scheduleTick(c);
     }
 
     private static void cancelScheduled(Context c) {
