@@ -193,6 +193,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card hero"><small>رسالة اليوم</small><p id="mot"></p><button class="ghost" id="motN" style="color:inherit;border-color:currentColor">رسالة أخرى</button></div>
   <div class="card ayah"><div class="mut">آية تتجدد في كل مرة</div><p id="ay" data-nt></p><div class="mut" id="ar"></div><button class="ghost sm" id="ayN">آية أخرى</button></div>
   <div class="card"><div class="mut">الصلاة القادمة</div><div class="big" id="nextP">—</div><div class="mut" id="nextC"></div></div>
+  <div class="card" id="streakCard"></div>
   <div class="card" id="khatHome"></div>
   <div class="card" id="adhHome"></div>
   <div class="card"><h2>تابع دفاترك</h2><div id="cont"></div></div>
@@ -583,6 +584,34 @@ function sessToggle(b,dt){const k=sessKey(b,dt);if(sessDone[k])delete sessDone[k
 function behindList(){const t0=startOfToday(),out=[];
  plan.forEach(b=>{const dt=occDate(b.d);if(dt.getTime()>=t0)return;if(sessDoneFor(b,dt))return;out.push({b:b,dt:dt})});
  out.sort((x,y)=>x.dt-y.dt||x.b.start-y.b.start);return out}
+/* ---------- السلسلة وهدف اليوم ---------- */
+function dayStats(dt){const L=plan.filter(b=>b.d===dt.getDay());return {n:L.length,done:L.filter(b=>sessDoneFor(b,dt)).length}}
+function streakNow(){
+ const t=new Date();
+ let cur=0;
+ for(let i=0;i<400;i++){
+  const dt=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i);
+  const st=dayStats(dt);
+  if(!st.n)continue;                              /* يوم مفيهوش جلسات: مبيقطعش السلسلة */
+  if(st.done>=st.n){cur++;continue}
+  if(i===0)continue;                              /* النهاردة لسه ما خلصش: مبيقطعش */
+  break;
+ }
+ return cur;
+}
+function streakBest(){const b=store.get('streakBest',0)||0,c=streakNow();if(c>b){store.set('streakBest',c);return c}return b}
+function streakRender(){
+ const el=$('#streakCard');if(!el)return;
+ const t=new Date(),st=dayStats(t),cur=streakNow(),best=streakBest();
+ const pct=st.n?Math.round(st.done/st.n*100):0;
+ el.innerHTML='<h3>سلسلتك <span class="mut" style="font-size:12px">'+nAr(cur)+' '+(cur===1?'يوم':'أيام')+' ورا بعض</span></h3>'+
+  '<div style="display:flex;align-items:baseline;gap:10px"><div style="font-size:38px;font-weight:700;color:var(--acc)">'+nAr(cur)+'</div>'+
+  '<div class="mut">أطول سلسلة: '+nAr(best)+' '+(best===1?'يوم':'أيام')+'</div></div>'+
+  (st.n?'<div class="mut" style="margin-top:4px">هدف النهاردة: خلّصت '+nAr(st.done)+' من '+nAr(st.n)+' جلسة</div>'+
+    '<div style="height:6px;background:var(--field);border-radius:99px;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--acc)"></div></div>'+
+    (st.done>=st.n?'<div class="mut" style="margin-top:6px;color:#1E9E4A;font-weight:600">هدف النهاردة خلص ✓ السلسلة زادت</div>':'')
+   :'<div class="mut" style="margin-top:4px">مفيش جلسات النهاردة — يوم راحة، والسلسلة مش هتتكسر.</div>');
+}
 /* ---------- مؤقت التركيز ---------- */
 function focusPace(){const cut=startOfToday()-29*DAY0,xs=focusLog.filter(x=>x.at>=cut);
  if(xs.length<3)return 45;
@@ -685,7 +714,7 @@ function renderLists(){
   nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">نفس اللي الويدجت بيوريه</span></h3>'+
    (ns?'<div class="item"><span><b>'+esc(ns.sub||'—')+'</b> <span class="mut">'+studyWhen(ns,nw.getDay())+'</span></span><span class="mut">'+studyLeftTxt(ns)+'</span></div>'
      :'<div class="mut">مفيش جلسات متوزّعة. وزّع الجدول وهتلاقي جلسة النهاردة هنا.</div>')}
- focusRender();statsRender();gradesRender();
+ streakRender();focusRender();statsRender();gradesRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
 function syncAlarms(){
