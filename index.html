@@ -213,7 +213,9 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="mut">الامتحان القريب بياخد نصيب أكبر من الجدول، والجدول بيفضل يوريك اللي فاتك.</div>
   </div>
   <div id="planV"></div>
+  <div class="card" id="focusCard"></div>
   <div class="card" id="behindCard"></div>
+  <div class="card" id="statsCard"></div>
   <div class="card"><h3>تذكير بموعد أو محاضرة</h3>
     <div class="row"><input id="en" placeholder="العنوان"></div><div class="row"><input id="ea" type="datetime-local"><button class="fit" id="eAdd">أضف</button></div>
     <div class="mut">يصلك تنبيه قبل كل جلسة وموعد بـ 10 دقائق.</div><div id="evL"></div></div>
@@ -440,7 +442,7 @@ const $=s=>document.querySelector(s),D=Math.PI/180;
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let subs=store.get('subs',[]),slots=store.get('slots',[]),plan=store.get('plan',[]),evs=store.get('evs',[]),exams=store.get('exams',[]),sessDone=store.get('sessDone',{});
+let subs=store.get('subs',[]),slots=store.get('slots',[]),plan=store.get('plan',[]),evs=store.get('evs',[]),exams=store.get('exams',[]),sessDone=store.get('sessDone',{}),focusLog=store.get('focusLog',[]),focusRun=store.get('focusRun',null);
 let CITIES=[['مكة المكرمة',21.42,39.83,3],['المدينة المنورة',24.47,39.61,3],['الرياض',24.71,46.68,3],['القاهرة',30.04,31.24,2],['دبي',25.2,55.27,4],['عمّان',31.95,35.93,3],['بغداد',33.31,44.37,3],['الكويت',29.38,47.99,3],['الدوحة',25.29,51.53,3],['الدار البيضاء',33.57,-7.59,1],['الجزائر',36.75,3.06,1],['تونس',36.8,10.18,1],['الخرطوم',15.5,32.56,2]];
 let place=store.get('place',{n:CITIES[3][0],lat:CITIES[3][1],lng:CITIES[3][2]});
 
@@ -497,6 +499,53 @@ function sessToggle(b,dt){const k=sessKey(b,dt);if(sessDone[k])delete sessDone[k
 function behindList(){const t0=startOfToday(),out=[];
  plan.forEach(b=>{const dt=occDate(b.d);if(dt.getTime()>=t0)return;if(sessDoneFor(b,dt))return;out.push({b:b,dt:dt})});
  out.sort((x,y)=>x.dt-y.dt||x.b.start-y.b.start);return out}
+/* ---------- مؤقت التركيز ---------- */
+function focusPace(){const cut=startOfToday()-29*DAY0,xs=focusLog.filter(x=>x.at>=cut);
+ if(xs.length<3)return 45;
+ const a=xs.reduce((t,x)=>t+x.min,0)/xs.length;
+ return Math.max(20,Math.min(75,Math.round(a/5)*5))}
+function focusAvg(sub){const cut=startOfToday()-29*DAY0,xs=focusLog.filter(x=>x.sub===sub&&x.at>=cut);
+ if(!xs.length)return null;return Math.round(xs.reduce((t,x)=>t+x.min,0)/xs.length)}
+function focusElapsed(){return focusRun?Math.max(0,Math.floor((Date.now()-focusRun.at)/1000)):0}
+function focusClock(sec){const m=Math.floor(sec/60),s2=sec%60;return (m<10?'0':'')+m+':'+(s2<10?'0':'')+s2}
+function focusStart(b){
+ focusRun={sub:b.sub,bid:bid(b),at:Date.now()};
+ store.set('focusRun',focusRun);focusRender();
+ toast('ابدأنا '+b.sub+' — سيب التطبيق مفتوح أو مقفول، الوقت بيتحسب من الساعة')}
+function focusStop(){
+ if(!focusRun)return;
+ const mins=Math.max(1,Math.round((Date.now()-focusRun.at)/60000)),sub=focusRun.sub,bl=focusRun.bid;
+ focusLog.push({sub:sub,min:mins,at:Date.now(),bid:bl});
+ focusRun=null;store.set('focusRun',null);store.set('focusLog',focusLog);
+ focusRender();statsRender();
+ toast('اتسجلت '+nAr(mins)+' دقيقة لـ '+sub+(mins<5?' — دي أقل من ٥ دقايق، اتحسبت زي ما هي':''))}
+function focusRender(){
+ const el=$('#focusCard');if(!el)return;
+ if(focusRun){
+  el.innerHTML='<h3>مؤقت التركيز</h3>'+
+   '<div class="item"><span><b>'+esc(focusRun.sub)+'</b> <span class="mut">شغّال من '+new Date(focusRun.at).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+'</span></span><b id="focusClock" style="font-size:22px;color:#F2B134">'+focusClock(focusElapsed())+'</b></div>'+
+   '<div class="row" style="margin-top:8px"><button class="fit" data-fstop="1">وقف وسجّل</button></div>'+
+   '<div class="mut" style="margin-top:6px">الوقت بيتحسب من الساعة، فلو قفلت التطبيق ورجعت هيلاقيه ماشي.</div>';
+  const b=el.querySelector('[data-fstop]');if(b)b.onclick=focusStop;
+ }else{
+  const pace=focusPace();
+  el.innerHTML='<h3>مؤقت التركيز</h3><div class="mut">دوس «ابدأ» جنب أي جلسة في الجدول، وأنا أعدّ الدقايق الحقيقية لكل مادة. '+
+   'معدّلك الحالي '+nAr(pace)+' دقيقة للجلسة، والجدول الجاي هيتوزّع على المعدّل ده.</div>';
+ }}
+function statsRender(){
+ const el=$('#statsCard');if(!el)return;
+ const t0=startOfToday(),week={};
+ focusLog.forEach(x=>{if(x.at>=t0-6*DAY0)week[x.sub]=(week[x.sub]||0)+x.min});
+ const keys=Object.keys(week).sort((a,b)=>week[b]-week[a]);
+ const total=keys.reduce((t,k)=>t+week[k],0);
+ if(!keys.length){el.innerHTML='<h3>الأسبوع ده</h3><div class="mut">لسه مفيش دقايق متسجّلة. ابدأ مؤقت التركيز من أي جلسة، والإحصائيات هتظهر هنا.</div>';return}
+ const max=Math.max.apply(null,keys.map(k=>week[k]));
+ el.innerHTML='<h3>الأسبوع ده <span class="mut" style="font-size:12px">'+nAr(total)+' دقيقة</span></h3>'+
+  keys.map(k=>'<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13.5px"><span>'+esc(k)+'</span><span class="mut">'+nAr(week[k])+' دقيقة'+(focusAvg(k)?' · معدلك '+nAr(focusAvg(k)):'')+'</span></div>'+
+   '<div style="height:6px;background:var(--field);border-radius:99px;margin-top:3px;overflow:hidden"><div style="height:100%;width:'+Math.round(week[k]/max*100)+'%;background:var(--acc)"></div></div></div>').join('')+
+  '<div class="mut" style="margin-top:8px">الدقايق دي من مؤقت التركيز، مش تقديرات.</div>';
+}
+setInterval(()=>{if(!focusRun)return;const c=document.getElementById('focusClock');if(c)c.textContent=focusClock(focusElapsed())},1000);
 function renderLists(){
  $('#subL').innerHTML=subs.map((s,i)=>{const d=examDays(s.n);return `<div class="item"><span>${esc(s.n)} <span class="pill">${WL[s.w]}</span>${d!=null?' <span class="mut">· امتحان بعد '+nAr(d)+' يوم</span>':''}</span><button class="ghost sm" onclick="subs.splice(${i},1);save()">حذف</button></div>`}).join('');
  $('#slotL').innerHTML=slots.map((s,i)=>`<div class="item"><span>${DAYS[s.d]} ${s.from}–${s.to}</span><button class="ghost sm" onclick="slots.splice(${i},1);save()">حذف</button></div>`).join('');
@@ -512,14 +561,16 @@ function renderLists(){
  for(let d=0;d<7;d++){const L=plan.filter(b=>b.d===d);if(!L.length)continue;
   const dt=occDate(d),dn=L.filter(b=>sessDoneFor(b,dt)).length;
   h+=`<div class="card"><h3>${DAYS[d]} <span class="mut" style="font-size:12px">${nAr(dn)} من ${nAr(L.length)}</span></h3>`+
-   L.map(b=>{const ok=sessDoneFor(b,dt);return `<div class="item"><span${ok?' class="mut" style="text-decoration:line-through"':''}>${hm(b.start)}–${hm(b.end)}</span><b${ok?' style="opacity:.5"':''}>${esc(b.sub)}</b><button class="${ok?'':'ghost'} sm fit" data-sess="${bid(b)}">${ok?'تم ✓':'✓'}</button></div>`}).join('')+'</div>'}
+   L.map(b=>{const ok=sessDoneFor(b,dt);return `<div class="item"><span${ok?' class="mut" style="text-decoration:line-through"':''}>${hm(b.start)}–${hm(b.end)}</span><b${ok?' style="opacity:.5"':''}>${esc(b.sub)}</b><button class="${ok?'':'ghost'} sm fit" data-sess="${bid(b)}">${ok?'تم ✓':'✓'}</button><button class="sm fit" data-focus="${bid(b)}">ابدأ</button></div>`}).join('')+'</div>'}
  $('#planV').innerHTML=h;
  $('#planV').querySelectorAll('[data-sess]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.sess);if(b)sessToggle(b,occDate(b.d))});
+ $('#planV').querySelectorAll('[data-focus]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.focus);if(b)focusStart(b)});
  const bh=behindList(),bc=$('#behindCard');
  if(bc){bc.innerHTML='<h3>اللي فاتك</h3>'+(bh.length?
    '<div class="mut">'+nAr(bh.length)+' جلسة من أول الأسبوع</div>'+bh.map(x=>`<div class="item"><span><b>${esc(x.b.sub)}</b> <span class="mut">${DAYS[x.b.d]} ${hm(x.b.start)} · ${x.dt.toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})}</span></span><button class="ghost sm" data-behind="${bid(x.b)}">خلصتها</button></div>`).join('')
    :'<div class="mut">مفيش جلسة فاتت عليك الأسبوع ده. كمّل كده.</div>');
   bc.querySelectorAll('[data-behind]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.behind);if(b)sessToggle(b,occDate(b.d))})}
+ focusRender();statsRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
 function syncAlarms(){
@@ -530,7 +581,7 @@ function syncAlarms(){
  want.filter(id=>done.indexOf(id)<0).forEach(id=>{const e=evs.find(x=>x.id===id);if(!e)return;try{n.scheduleReminder(id,'بعد 10 دقائق',e.n,Math.max(Date.now()+1000,e.at-600000))}catch(err){}});
  store.set('almSched',want);
 }
-function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);store.set('exams',exams);store.set('sessDone',sessDone);renderLists();try{syncAlarms()}catch(e){}try{alarmCfg()}catch(e){}}
+function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan',plan);store.set('evs',evs);store.set('exams',exams);store.set('sessDone',sessDone);store.set('focusLog',focusLog);renderLists();try{syncAlarms()}catch(e){}try{alarmCfg()}catch(e){}}
 $('#sAdd').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;subs.push({n,w:+$('#sw').value});$('#sn').value='';save()};
 $('#fAdd').onclick=()=>{const f=$('#ff').value,t=$('#ft').value;if(!f||!t||mins(t)-mins(f)<45)return toast('الفترة يجب ألا تقل عن 45 دقيقة');slots.push({d:+$('#fd').value,from:f,to:t});save()};
 $('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;const at=new Date(a).getTime();if(!(at>Date.now()))return toast('الموعد في الماضي، اختر وقتًا قادمًا');evs.push({id:Date.now(),n,at});$('#en').value='';save()};
@@ -544,7 +595,8 @@ $('#exAdd').onclick=()=>{const sub=$('#exSub').value,d=$('#exDate').value;
  $('#exDate').value='';save();
  toast('اتسجل امتحان '+sub+' — الجدول هيميل ناحيته')};
 $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف مادة وفترة فراغ على الأقل');
- const bl=[];slots.forEach(s=>{let a=mins(s.from);const b=mins(s.to);while(a+45<=b){bl.push({d:s.d,start:a,end:a+45});a+=55}});
+ const BL=focusPace(),STEP=BL+10;
+ const bl=[];slots.forEach(s=>{let a=mins(s.from);const b=mins(s.to);while(a+BL<=b){bl.push({d:s.d,start:a,end:a+BL});a+=STEP}});
  bl.sort((x,y)=>x.d-y.d||x.start-y.start);
  const N=bl.length,W=subs.map(s=>({n:s.n,w:subWeight(s)})),tot=W.reduce((a,x)=>a+x.w,0)||1;
  const cnt=W.map(()=>0);
@@ -562,7 +614,7 @@ $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف ما�
    b.sub=W[bi].n;rem[bi]--;last=W[bi].n});
  plan=bl;save();
  const near=subs.map(s=>({n:s.n,d:examDays(s.n)})).filter(x=>x.d!=null&&x.d<=7).sort((a,b)=>a.d-b.d);
- toast('تم توزيع '+nAr(bl.length)+' جلسة'+(near.length?' — الأولوية لـ '+near[0].n+' (امتحانه بعد '+nAr(near[0].d)+' يوم)':' بحسب صعوبة كل مادة'))};
+ toast('تم توزيع '+nAr(bl.length)+' جلسة '+nAr(BL)+' دقيقة'+(near.length?' — الأولوية لـ '+near[0].n+' (امتحانه بعد '+nAr(near[0].d)+' يوم)':' بحسب صعوبة كل مادة'))};
 
 /* ---------- التنبيهات ---------- */
 const fired=new Set();
