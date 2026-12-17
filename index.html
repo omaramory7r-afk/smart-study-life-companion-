@@ -600,12 +600,13 @@ function streakNow(){
  return cur;
 }
 function streakBest(){const b=store.get('streakBest',0)||0,c=streakNow();if(c>b){store.set('streakBest',c);return c}return b}
+const sessWord=n=>n===1?'جلسة':n===2?'جلستين':n<=10?nAr(n)+' جلسات':nAr(n)+' جلسة';
 function streakRender(){
  const el=$('#streakCard');if(!el)return;
  const t=new Date(),st=dayStats(t),cur=streakNow(),best=streakBest();
  const pct=st.n?Math.round(st.done/st.n*100):0;
- el.innerHTML='<h3>سلسلتك <span class="mut" style="font-size:12px">'+nAr(cur)+' '+(cur===1?'يوم':'أيام')+' ورا بعض</span></h3>'+
-  '<div style="display:flex;align-items:baseline;gap:10px"><div style="font-size:38px;font-weight:700;color:var(--acc)">'+nAr(cur)+'</div>'+
+ el.innerHTML='<h3>سلسلتك</h3>'+
+  '<div style="display:flex;align-items:baseline;gap:10px"><div style="font-size:30px;font-weight:700;color:var(--acc)">'+(cur?nAr(cur)+' '+(cur===1?'يوم':'أيام')+' ورا بعض':'لسه بدري')+'</div>'+
   '<div class="mut">أطول سلسلة: '+nAr(best)+' '+(best===1?'يوم':'أيام')+'</div></div>'+
   (st.n?'<div class="mut" style="margin-top:4px">هدف النهاردة: خلّصت '+nAr(st.done)+' من '+nAr(st.n)+' جلسة</div>'+
     '<div style="height:6px;background:var(--field);border-radius:99px;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--acc)"></div></div>'+
