@@ -213,11 +213,12 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="mut">الامتحان القريب بياخد نصيب أكبر من الجدول، والجدول بيفضل يوريك اللي فاتك.</div>
   </div>
   <div class="card"><h3>درجاتك</h3>
-    <div class="row"><select id="gSub" class="fit"></select><input id="gMark" type="number" inputmode="decimal" placeholder="الدرجة"><input id="gOut" type="number" inputmode="decimal" placeholder="من" value="100" style="max-width:84px"></div>
+    <div class="row"><select id="gSub" class="fit"></select></div>
+    <div class="row"><input id="gMark" type="number" inputmode="decimal" placeholder="الدرجة" style="flex:2 1 0;min-width:0"><input id="gOut" type="number" inputmode="decimal" placeholder="من كام" value="100" style="flex:1 1 0;min-width:0"></div>
     <div class="row"><input id="gDate" type="date"><button class="fit" id="gAdd">سجّل</button></div>
     <div id="gL"></div>
     <div id="gWeak"></div>
-    <div class="mut">بنحسب آخر ٣ درجات لكل مادة. المادة اللي معدلها واطي وزنها في الجدول بيزيد، زي ما تاريخ الامتحان بيعمل بالظبط.</div>
+    <div class="mut">بنحسب آخر ٣ درجات لكل مادة. ٧٠٪ هو الوزن العادي (×1.00)، واللي تحته وزنه بيزيد وبياخد نصيب أكبر من الجدول، زي ما تاريخ الامتحان بيعمل بالظبط.</div>
   </div>
   <div id="planV"></div>
   <div class="card" id="focusCard"></div>
@@ -500,7 +501,7 @@ function subWeight(s){const d=examDays(s.n),b=s.w*gradeFactor(s.n);return b*(d==
 /* درجاتك: آخر ٣ درجات لكل مادة، والمادة اللي معدلها واطي وزنها بيزيد */
 function gradeAvg(sub){const g=grades.filter(x=>x.sub===sub).sort((a,b)=>b.at-a.at).slice(0,3);
  if(!g.length)return null;return g.reduce((t,x)=>t+x.m/x.out*100,0)/g.length}
-function gradeFactor(sub){const a=gradeAvg(sub);if(a==null)return 1;return Math.max(0.5,Math.min(1.5,1.5-a/100))}
+function gradeFactor(sub){const a=gradeAvg(sub);if(a==null)return 1;return Math.max(0.7,Math.min(1.7,1.7-a/100))}
 function weakSubs(){return subs.map(s=>({n:s.n,a:gradeAvg(s.n)})).filter(x=>x.a!=null&&x.a<60).sort((a,b)=>a.a-b.a)}
 /* تاريخ الجلسة في الأسبوع الحالي (الأسبوع من الأحد) */
 function occDate(dow){const n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate());t.setDate(t.getDate()-((t.getDay()-dow+7)%7));return t}
@@ -563,12 +564,12 @@ function gradesRender(){
  if(gs){const cur=gs.value;gs.innerHTML=subs.length?subs.map(s=>`<option value="${esc(s.n)}">${esc(s.n)}</option>`).join(''):'<option value="">أضف مادة الأول</option>';if(cur&&subs.some(s=>s.n===cur))gs.value=cur}
  const gl=$('#gL');
  if(gl){gl.innerHTML=grades.length?grades.slice().sort((a,b)=>b.at-a.at).map(x=>{const pc=Math.round(x.m/x.out*100);
-   return `<div class="item"><span><b>${esc(x.sub)}</b> <span class="pill"${pc<60?' style="background:#E5484D;color:#fff"':''}>${nAr(x.m)}/${nAr(x.out)} · ${nAr(pc)}٪</span> <span class="mut">${new Date(x.at).toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})}</span></span><button class="ghost sm" data-gr="${grades.indexOf(x)}">حذف</button></div>`}).join(''):'<div class="mut">مفيش درجات مسجّلة. سجّل درجة أي امتحان، والتطبيق يقولك أضعف مادة ويميل ناحيتها في الجدول.</div>';
+   return `<div class="item"><span><b>${esc(x.sub)}</b> <span class="pill"${pc<60?' style="background:#E5484D;color:#fff"':''}>${nAr(x.m)}/${nAr(x.out)} · ${nAr(pc)}٪</span> <span class="mut">${nAr(new Date(x.at).getDate())}/${nAr(new Date(x.at).getMonth()+1)}</span></span><button class="ghost sm" data-gr="${grades.indexOf(x)}">حذف</button></div>`}).join(''):'<div class="mut">مفيش درجات مسجّلة. سجّل درجة أي امتحان، والتطبيق يقولك أضعف مادة ويميل ناحيتها في الجدول.</div>';
   gl.querySelectorAll('[data-gr]').forEach(b=>b.onclick=()=>{grades.splice(+b.dataset.gr,1);save()})}
  const gw=$('#gWeak');
  if(gw){const rows=subs.map(s=>({n:s.n,a:gradeAvg(s.n),f:gradeFactor(s.n)})).filter(x=>x.a!=null).sort((a,b)=>a.a-b.a);
   gw.innerHTML=!rows.length?'':'<div style="margin-top:8px">'+rows.map(x=>'<div class="item"><span><b>'+esc(x.n)+'</b> <span class="pill"'+(x.a<60?' style="background:#E5484D;color:#fff"':'')+'>'+nAr(Math.round(x.a))+'٪</span>'+(x.a<60?' <span class="mut">محتاجة شغل</span>':'')+'</span><span class="mut">وزنها ×'+x.f.toFixed(2)+'</span></div>').join('')+'</div>'+
-   (rows[0].a<60?'<div class="mut">أضعف مادة: '+esc(rows[0].n)+' — الجدول بيدّيها نصيب أكبر لحد ما معدلها يطلع.</div>':'<div class="mut">معدلاتك تمام، الجدول ماشي على صعوبة المواد.</div>')}
+   (rows[0].a<60?'<div class="mut">أضعف مادة: '+esc(rows[0].n)+' — وزنها ×'+rows[0].f.toFixed(2)+'، يعني الجدول بيدّيها نصيب أكبر لحد ما معدلها يطلع.</div>':'<div class="mut">معدلاتك تمام، الجدول ماشي على صعوبة المواد.</div>')}
 }
 function renderLists(){
  $('#subL').innerHTML=subs.map((s,i)=>{const d=examDays(s.n);return `<div class="item"><span>${esc(s.n)} <span class="pill">${WL[s.w]}</span>${d!=null?' <span class="mut">· امتحان بعد '+nAr(d)+' يوم</span>':''}</span><button class="ghost sm" onclick="subs.splice(${i},1);save()">حذف</button></div>`}).join('');
@@ -643,7 +644,7 @@ $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف ما�
  /* توزيع الجلسات على الأيام بنسبة وزن كل مادة، وبعيد عن تكرار نفس المادة ورا بعضها */
  const rem=cnt.slice();let last=null;
  bl.forEach(b=>{let bi=-1,bv=-1e9;
-   for(let i=0;i<W.length;i++){if(rem[i]<=0)continue;const v=rem[i]*1000+W[i].w+(W[i].n!==last?500:0);if(v>bv){bv=v;bi=i}}
+   for(let i=0;i<W.length;i++){if(rem[i]<=0)continue;const v=rem[i]*1000+W[i].w+(W[i].n!==last?2500:0);if(v>bv){bv=v;bi=i}}
    if(bi<0)bi=0;
    b.sub=W[bi].n;rem[bi]--;last=W[bi].n});
  plan=bl;save();
