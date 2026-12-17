@@ -235,8 +235,12 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="row"><input type="file" id="qf" accept=".pdf,.txt,.md" multiple></div>
     <textarea id="qs" placeholder="نص المحاضرة"></textarea>
     <div class="mut">عدد الأسئلة ونوعها</div><div class="row"><select id="qn"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>35</option><option>40</option><option>45</option></select><select id="qt"><option value="mixed">اختيار من متعدد ومقالي</option><option value="mcq">اختيار من متعدد</option><option value="essay">مقالي</option><option value="tf">صح أو خطأ</option><option value="all">متنوّع (اختيار وصح/خطأ ومقالي)</option></select></div>
+    <div class="mut">وقت الاختبار</div>
+    <div class="row"><select id="qTime"><option value="0">بدون وقت</option><option value="5">٥ دقايق</option><option value="10" selected>١٠ دقايق</option><option value="15">١٥ دقيقة</option><option value="20">٢٠ دقيقة</option><option value="30">٣٠ دقيقة</option></select><span class="mut fit">العداد بيبدأ مع أول سؤال</span></div>
     <button id="qg" style="width:100%">أنشئ الاختبار</button><div class="mut" id="qst"></div><div class="row"><select id="lb_selq"></select><button class="fit ghost sm" id="lb_addq">أضف من المحفوظة</button></div></div>
+  <div id="qClock" class="mut" style="margin:6px 0;font-weight:600"></div>
   <div id="qout"></div>
+  <div class="card" id="qStats"></div>
 </section>
 
 <section id="mind" class="sec">
@@ -734,14 +738,36 @@ function loadPdf(file){return new Promise((res,rej)=>{const go=async()=>{try{pdf
 $('#qf').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const r=(await readDocs(fs,$('#qst'))).filter(d=>d.text.trim()),b=Math.floor(12000/Math.max(r.length,1));
  $('#qs').value=r.map((d,i)=>(r.length>1?`[${i+1}] ${d.name}\n`:'')+d.text.slice(0,b)).join('\n\n');$('#qst').textContent=r.length?`تمت قراءة ${r.length} ملف بالترتيب.`:'تعذّرت قراءة الملفات، الصق النص يدويًا.'};
 let score=0,answered=0,qn=0,gen=false,results=[];
+/* ---------- الاختبار الموقوت ونتايجه ---------- */
+const QSC='qScores';
+let qEnd=0,qTimerId=null,qTimedOut=false,qReported=false,qStartAt=0;
+const qScores=()=>{const a=store.get(QSC,[]);return Array.isArray(a)?a:[]};
+function qTimeMin(){const el=$('#qTime');const v=el?+el.value:0;return isFinite(v)&&v>0?v:0}
+function qClockTick(){const el=$('#qClock');if(!el)return;if(!qEnd){el.textContent='';return}
+ const left=Math.max(0,Math.round((qEnd-Date.now())/1000)),m=Math.floor(left/60),ss=String(left%60).padStart(2,'0');
+ el.textContent='الوقت الباقي '+nAr(m)+':'+ss;el.style.color=left<=30?'#D93036':'';
+ if(left<=0)qTimeUp()}
+function qTimerStart(){clearInterval(qTimerId);qTimerId=null;qEnd=qTimeMin()?Date.now()+qTimeMin()*60000:0;
+ if(qEnd){qTimerId=setInterval(qClockTick,500);qClockTick()}else{const el=$('#qClock');if(el)el.textContent=''}}
+function qTimerStop(){clearInterval(qTimerId);qTimerId=null;qEnd=0}
+function qTimeUp(){if(qTimedOut||qReported||!qn)return;qTimedOut=true;qTimerStop();
+ const el=$('#qClock');if(el){el.textContent='خلص الوقت';el.style.color='#D93036'}
+ answered=qn;report()}
+function qStatsRender(){const el=$('#qStats');if(!el)return;const a=qScores();
+ if(!a.length){el.innerHTML='<h3>نتايجك</h3><div class="mut">لسه مفيش اختبارات خلصت. أول ما تخلّص اختبار، نسبتك ووقتك هيتسجلوا هنا.</div>';return}
+ const last=a.slice(-5).reverse(),best=Math.max.apply(null,a.map(x=>x.pc)),avg=Math.round(a.reduce((t,x)=>t+x.pc,0)/a.length);
+ el.innerHTML='<h3>نتايجك <span class="mut" style="font-size:12px">'+nAr(a.length)+' اختبار · أحسن '+nAr(best)+'٪ · متوسط '+nAr(avg)+'٪</span></h3>'+
+  last.map(x=>'<div class="item"><span><b>'+nAr(x.pc)+'٪</b> <span class="mut">'+nAr(x.n)+' سؤال · '+(x.sec?(Math.max(1,Math.round(x.sec/60))+' دقيقة'):'بدون وقت')+(x.to?' · خلص الوقت':'')+'</span></span><span class="mut">'+new Date(x.at).toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})+'</span></div>').join('');
+}
 function rec(q,v){results.push({t:(q.topic||'').trim(),v:Math.max(0,Math.min(1,v)),q:q.q||''})}
 function live(){const el=$('#qlive');if(!el)return;el.hidden=!answered;const pc=answered?Math.round(score/answered*100):0;el.innerHTML=`أجبت عن <b>${answered}</b> من <b>${qn}</b> · نسبتك الآن <b class='${pc>=70?'gt':pc>=50?'':'rt'}'>${pc}%</b>`}
 function fin(inc){if(inc!==0)answered++;live();if(!gen&&qn>0&&answered>=qn)report()}
 function rlist(rows,c,empty){return rows.length?rows.map(r=>`<div class='item'><span dir='auto'>${esc(r.k)}</span><span class='pill ${c}'>${r.p}%</span></div>`).join(''):`<div class='mut'>${empty}</div>`}
-function report(){const s=$('#sc');s.hidden=false;s.scrollIntoView({block:'start'});const tot=Math.round(score*10)/10,pc=Math.round(score/qn*100),col=pc>=70?'#1E9E4A':pc>=50?'#D98A0B':'#D93036',lbl=pc>=90?'ممتاز':pc>=80?'جيد جدًا':pc>=70?'جيد':pc>=50?'مقبول':'تحتاج مراجعة',T={};
+function report(){qTimerStop();const s=$('#sc');s.hidden=false;s.scrollIntoView({block:'start'});const tot=Math.round(score*10)/10,pc=Math.round(score/qn*100),col=pc>=70?'#1E9E4A':pc>=50?'#D98A0B':'#D93036',lbl=pc>=90?'ممتاز':pc>=80?'جيد جدًا':pc>=70?'جيد':pc>=50?'مقبول':'تحتاج مراجعة',T={};
  results.forEach(r=>{const k=r.t||'عام';(T[k]=T[k]||{s:0,n:0});T[k].s+=r.v;T[k].n++});
  const rows=Object.entries(T).map(([k,v])=>({k,p:Math.round(v.s/v.n*100),n:v.n})),strong=rows.filter(r=>r.p>=70).sort((a,b)=>b.p-a.p),weak=rows.filter(r=>r.p<70).sort((a,b)=>a.p-b.p);
- s.innerHTML=`<div style='text-align:center'><div class='mut'>نسبتك في الاختبار</div><div style='font-size:64px;font-weight:700;line-height:1.15;color:${col}'>${pc}%</div><div style='font-size:20px;font-weight:700;color:${col}'>${lbl}</div><div class='mut'>${tot} من ${qn} سؤال</div><div class='bar'><i style='width:${pc}%;background:${col}'></i></div></div><h3 class='gt'>نقاط قوتك</h3>${rlist(strong,'g','لا توجد مواضيع فوق 70% بعد، واصل المذاكرة.')}<h3 class='rt'>نقاط ضعفك</h3>${rlist(weak,'r','لا نقاط ضعف واضحة. أحسنت!')}<div id='ana' class='mut' style='margin-top:10px'>يحلل المعلم أداءك…</div>`;
+ s.innerHTML=`<div style='text-align:center'><div class='mut'>نسبتك في الاختبار</div><div style='font-size:64px;font-weight:700;line-height:1.15;color:${col}'>${pc}%</div><div style='font-size:20px;font-weight:700;color:${col}'>${lbl}</div><div class='mut'>${tot} من ${qn} سؤال</div>${qTimedOut?"<div class='mut' style='color:#D93036;font-weight:600'>خلص الوقت قبل ما تكمّل</div>":""}<div class='bar'><i style='width:${pc}%;background:${col}'></i></div></div><h3 class='gt'>نقاط قوتك</h3>${rlist(strong,'g','لا توجد مواضيع فوق 70% بعد، واصل المذاكرة.')}<h3 class='rt'>نقاط ضعفك</h3>${rlist(weak,'r','لا نقاط ضعف واضحة. أحسنت!')}<div id='ana' class='mut' style='margin-top:10px'>يحلل المعلم أداءك…</div>`;
+ if(!qReported){qReported=true;const a=qScores();a.push({at:Date.now(),n:qn,pc:pc,sec:Math.max(1,Math.round((Date.now()-(qStartAt||Date.now()))/1000)),to:qTimedOut?1:0});store.set(QSC,a.slice(-50));qStatsRender()}
  const wrong=results.filter(r=>r.v<0.5).map(r=>r.q.slice(0,70)).slice(0,8);
  ai(`أنت معلم خبير. نتيجة طالب في اختبار حسب الموضوع: ${rows.map(r=>`${r.k}: ${r.p}% (${r.n} أسئلة)`).join('، ')}. النتيجة الكلية ${pc}%.${wrong.length?' من الأسئلة التي أخطأ فيها: '+wrong.join(' | '):''} حلل أداءه بإيجاز وبالعربية وبشكل محدد وليس عامًّا. أعد JSON فقط: {"strengths":["نقطة قوة"],"weaknesses":["نقطة ضعف"],"advice":["نصيحة عملية للمذاكرة"]}`)
   .then(r=>{const l=(a,c)=>(a||[]).map(x=>`<li dir='auto' class='${c}'>${esc(x)}</li>`).join('');$('#ana').className='';$('#ana').innerHTML=`<h3>تحليل المعلم</h3><div class='mut'>نقاط القوة</div><ul>${l(r.strengths,'gt')}</ul><div class='mut'>نقاط الضعف</div><ul>${l(r.weaknesses,'rt')}</ul><div class='mut'>ماذا تفعل الآن</div><ul>${l(r.advice,'')}</ul>`})
@@ -1831,7 +1857,7 @@ async function libList(){
   $('#lb_l').innerHTML=it.map(x=>`<div class="item" data-id="${esc(x.id)}"><span dir="auto"><b>${esc(x.name||'—')}</b> <span class="pill">${LIBT[x.type]||''}</span><br><span class="mut">${lbDate(x.created)}</span></span><span><button class="ghost sm lo">افتح</button> <button class="ghost sm ld">حذف</button></span></div>`).join('')||`<div class="mut">لا توجد نتائج محفوظة بعد.</div>`}}
 function libRefresh(){libPickers();libList()}
 function openQuiz(qs){go('quiz');score=0;answered=0;qn=0;results=[];curQs=[];gen=true;
- $('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";qs.forEach(addQ);gen=false;fin(0)}
+ $('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";qs.forEach(addQ);gen=false;fin(0);qTimedOut=false;qReported=false;qStartAt=Date.now();qTimerStart()}
 async function libOpen(id){
  const it=(await LIB.all('items')).find(x=>x.id===id);if(!it)return;
  const v=$('#lb_v');v.innerHTML='';const box=document.createElement('div');v.appendChild(box);const d=it.data;
