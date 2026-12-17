@@ -31,12 +31,12 @@ final class Auto {
     private static final long STUDY_BASE = 200000000L;
     private static final long ADH_BASE = 300000000L;
 
-    private static final String[] PRAYER_NAMES = {"الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء"};
+    static final String[] PRAYER_NAMES = {"الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء"};
 
     private Auto() {
     }
 
-    private static SharedPreferences prefs(Context c) {
+    static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
@@ -62,6 +62,32 @@ final class Auto {
         rearm(c, true);
     }
 
+    static String place(Context c) {
+        String v = prefs(c).getString("place", "");
+        return v == null ? "" : v;
+    }
+
+    /* الصلاة القادمة محسوبة على الجهاز: اسمها ووقتها منسّقًا، أو null لو الإعدادات لم تصل بعد */
+    static String[] nextPrayer(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("ready", false)) {
+            return null;
+        }
+        PrayerCalc.Slot s = PrayerCalc.next(lat(p), lng(p), p.getString("meth", "mwl"), System.currentTimeMillis());
+        if (s == null || s.index < 0 || s.index >= PRAYER_NAMES.length) {
+            return null;
+        }
+        return new String[]{PRAYER_NAMES[s.index], fmt(s.hours)};
+    }
+
+    static double lat(SharedPreferences p) {
+        return parse(p.getString("lat", "30.04"), 30.04);
+    }
+
+    static double lng(SharedPreferences p) {
+        return parse(p.getString("lng", "31.24"), 31.24);
+    }
+
     static int count(Context c) {
         String s = prefs(c).getString("ids", "");
         if (s == null || s.isEmpty()) {
@@ -85,16 +111,16 @@ final class Auto {
         long now = System.currentTimeMillis();
         if (!force && sameDay(p.getLong("rearmedAt", 0L), now)) {
             ensureMaintenance(c);
+            Widget.refresh(c);
+            Widget.scheduleTick(c);
             return;
         }
 
         cancelScheduled(c);
 
         List<Long> ids = new ArrayList<>();
-        String latS = p.getString("lat", "30.04");
-        String lngS = p.getString("lng", "31.24");
-        double lat = parse(latS, 30.04);
-        double lng = parse(lngS, 31.24);
+        double lat = lat(p);
+        double lng = lng(p);
         String meth = p.getString("meth", "mwl");
         int lead = Math.max(0, Math.min(60, p.getInt("lead", 15)));
         String place = p.getString("place", "");
@@ -193,6 +219,8 @@ final class Auto {
         p.edit().putString("ids", sb.toString()).putLong("rearmedAt", now).apply();
 
         ensureMaintenance(c);
+        Widget.refresh(c);
+        Widget.scheduleTick(c);
     }
 
     private static void cancelScheduled(Context c) {
@@ -243,7 +271,7 @@ final class Auto {
         return place == null || place.isEmpty() ? head : head + " · " + place;
     }
 
-    private static String fmt(double h) {
+    static String fmt(double h) {
         if (Double.isNaN(h)) {
             return "—";
         }

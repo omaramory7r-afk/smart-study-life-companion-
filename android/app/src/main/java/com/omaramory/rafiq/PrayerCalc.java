@@ -68,6 +68,49 @@ final class PrayerCalc {
         };
     }
 
+    /* أول صلاة قادمة بعد now: فهرسها ووقتها بالملي ثانية وساعتها المحلية، أو null */
+    static Slot next(double lat, double lng, String meth, long now) {
+        for (int d = 0; d <= 2; d++) {
+            Calendar day = Calendar.getInstance();
+            day.setTimeInMillis(now);
+            day.add(Calendar.DAY_OF_MONTH, d);
+            double[] t = times(day, lat, lng, meth);
+            Calendar s = Calendar.getInstance();
+            s.setTimeInMillis(day.getTimeInMillis());
+            s.set(Calendar.HOUR_OF_DAY, 0);
+            s.set(Calendar.MINUTE, 0);
+            s.set(Calendar.SECOND, 0);
+            s.set(Calendar.MILLISECOND, 0);
+            long start = s.getTimeInMillis();
+            for (int i = 0; i < t.length; i++) {
+                if (i == 1) {
+                    continue; /* الشروق ليس صلاة */
+                }
+                double h = t[i];
+                if (Double.isNaN(h) || h < 0 || h >= 24) {
+                    continue;
+                }
+                long at = start + Math.round(h * 3600000.0);
+                if (at > now) {
+                    return new Slot(i, at, h);
+                }
+            }
+        }
+        return null;
+    }
+
+    static final class Slot {
+        final int index;
+        final long at;
+        final double hours;
+
+        Slot(int index, long at, double hours) {
+            this.index = index;
+            this.at = at;
+            this.hours = hours;
+        }
+    }
+
     private static double angle(double lat, double dec, double a) {
         double cos = (-Math.sin(a * D) - Math.sin(lat * D) * Math.sin(dec * D))
                 / (Math.cos(lat * D) * Math.cos(dec * D));

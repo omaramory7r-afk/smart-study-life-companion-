@@ -19,5 +19,11 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
         Notifier.post(c, id, title, body);
         Reminders.remove(c, id);
+        /* الويدجت يتحرّك مع كل تنبيه يوصل، والتطبيق مقفول */
+        try {
+            Widget.refresh(c);
+            Widget.scheduleTick(c);
+        } catch (Exception ignored) {
+        }
     }
 }
