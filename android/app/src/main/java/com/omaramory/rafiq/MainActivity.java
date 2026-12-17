@@ -1,7 +1,11 @@
 package com.omaramory.rafiq;
 
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -11,7 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Message;
+import android.os.PowerManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
@@ -26,6 +32,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -54,6 +61,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        /* كل تشغيل: نضمن إن الإشعارات والقناة موجودين، ونعيد تسليح كل التنبيهات
+           لأن أندرويد بيلغيها لو التطبيق اتقفل بالقوة أو اتحدّث. */
+        try {
+            Notifier.ensureChannel(this);
+        } catch (Exception ignored) {
+        }
+        try {
+            Reminders.restore(this);
+        } catch (Exception ignored) {
+        }
+        try {
+            Auto.rearm(this, true);
+        } catch (Exception ignored) {
+        }
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -426,6 +447,132 @@ public class MainActivity extends Activity {
                 return Auto.count(MainActivity.this);
             } catch (Exception e) {
                 return 0;
+            }
+        }
+
+        /* حالة الإشعارات والمنبهات والبطارية — الواجهة بتعرضها وتصلّحها */
+        @JavascriptInterface
+        public String alarmStatus() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("notif", Notifier.allowed(MainActivity.this) ? "granted" : "ask");
+                AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                boolean exact = Build.VERSION.SDK_INT < 31 || (am != null && am.canScheduleExactAlarms());
+                o.put("exact", exact);
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                o.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
+                o.put("sdk", Build.VERSION.SDK_INT);
+                o.put("pending", Reminders.pendingIds(MainActivity.this).size());
+                o.put("alarms", Auto.count(MainActivity.this));
+            } catch (Exception e) {
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String openExactSettings() {
+            try {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                    return "opened";
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+                return "opened";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String openBatterySettings() {
+            try {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                    return "opened";
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                return "opened";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /* إعادة تسليح كل التنبيهات فورًا */
+        @JavascriptInterface
+        public String rearmNow() {
+            try {
+                Reminders.restore(MainActivity.this);
+                Auto.rearm(MainActivity.this, true);
+                Widget.refresh(MainActivity.this);
+                Widget.scheduleTick(MainActivity.this);
+                StudyWidget.refresh(MainActivity.this);
+                StudyWidget.scheduleTick(MainActivity.this);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /* هل النظام شايف الويدجت أصلًا؟ */
+        @JavascriptInterface
+        public String widgetStatus() {
+            JSONObject o = new JSONObject();
+            try {
+                AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
+                JSONArray prov = new JSONArray();
+                List<AppWidgetProviderInfo> list;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    list = m.getInstalledProvidersForPackage(getPackageName(), android.os.Process.myUserHandle());
+                } else {
+                    list = m.getInstalledProviders();
+                }
+                if (list != null) {
+                    for (AppWidgetProviderInfo info : list) {
+                        if (info != null && info.provider != null
+                                && getPackageName().equals(info.provider.getPackageName())) {
+                            prov.put(info.provider.getClassName());
+                        }
+                    }
+                }
+                o.put("providers", prov);
+                o.put("canPin", Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported());
+                int[] a = m.getAppWidgetIds(new ComponentName(MainActivity.this, Widget.class));
+                int[] b = m.getAppWidgetIds(new ComponentName(MainActivity.this, StudyWidget.class));
+                o.put("placed", (a == null ? 0 : a.length) + (b == null ? 0 : b.length));
+            } catch (Exception e) {
+            }
+            return o.toString();
+        }
+
+        /* إضافة الويدجت للشاشة من غير قائمة الويدجت */
+        @JavascriptInterface
+        public String pinWidget(String which) {
+            try {
+                if (Build.VERSION.SDK_INT < 26) {
+                    return "unsupported";
+                }
+                AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
+                if (!m.isRequestPinAppWidgetSupported()) {
+                    return "unsupported";
+                }
+                Class<?> cls = "study".equals(which) ? StudyWidget.class : Widget.class;
+                ComponentName cn = new ComponentName(MainActivity.this, cls);
+                m.requestPinAppWidget(cn, null, null);
+                return "asked";
+            } catch (Exception e) {
+                return "error";
             }
         }
 

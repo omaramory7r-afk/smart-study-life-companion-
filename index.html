@@ -444,6 +444,12 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 </section>
 <section id="sett" class="sec">
   <h2>الإعدادات</h2>
+  <div class="card"><h3>الويدجت والتنبيهات</h3>
+    <div id="nxStat"><div class="mut">بيتفحص…</div></div>
+    <div class="row"><button class="ghost sm fit" id="nxNotif">اسمح بالإشعارات</button><button class="ghost sm fit" id="nxExact">اسمح بالمنبهات الدقيقة</button></div>
+    <div class="row"><button class="ghost sm fit" id="nxBatt">شيل تحسين البطارية</button><button class="ghost sm fit" id="nxRearm">أعد جدولة التنبيهات</button></div>
+    <div class="row"><button class="ghost sm fit" id="nxPin1">ضيف ويدجت الصلاة</button><button class="ghost sm fit" id="nxPin2">ضيف ويدجت المذاكرة</button></div>
+    <div class="mut">لو الويدجت مش ظاهر في قائمة الويدجت، الزرارين دول بيحطوه على الشاشة الرئيسية على طول.</div></div>
   <div class="card" data-nt><h3>اللغة · Language</h3><div class="row"><select id="lgs"></select></div><div class="row"><button class="ghost sm" id="lgr">Retry · إعادة الترجمة</button></div><div class="mut" id="lgst"></div></div>
   <div class="card"><h3>المظهر</h3><div class="mut">اختر الوضع الفاتح أو الداكن، أو اتركه تلقائيًا بحسب هاتفك.</div>
     <div class="seg" id="thm"><button data-v="auto" class="on">تلقائي</button><button data-v="light">فاتح</button><button data-v="dark">داكن</button></div></div>
@@ -5281,6 +5287,50 @@ self.onmessage = function(ev){
  });
  window.bankSave=save;window.bankRun=run;window.bankScored=scored;window.bankRender=render;
  window.speakText=speakText;window.pdfWeek=pdfWeek;
+})();
+
+</script>
+<script>
+/* ===== حالة الويدجت والتنبيهات: فحص وإصلاح ===== */
+(function(){
+ function B(){try{return window.RafiqAndroid||null}catch(e){return null}}
+ function nxRender(){
+  const el=document.getElementById('nxStat');if(!el)return;
+  const n=B();
+  if(!n||!n.alarmStatus){el.innerHTML='<div class="mut">دي نسخة المتصفح — الإشعارات والويدجت بيشتغلوا في تطبيق أندرويد بس.</div>';return}
+  let st={},w={};
+  try{st=JSON.parse(String(n.alarmStatus()))}catch(e){}
+  try{w=n.widgetStatus?JSON.parse(String(n.widgetStatus())):{}}catch(e){}
+  const L=[];
+  L.push(st.notif==='granted'?'الإشعارات: مسموحة ✓':'الإشعارات: مش مسموحة — التنبيهات مش هتظهر');
+  L.push(st.exact?'المنبهات الدقيقة: مسموحة ✓':'المنبهات الدقيقة: ممنوعة — التنبيه ممكن يتأخر، والنظام بيستخدم أقرب وقت');
+  L.push(st.battery?'البطارية: التطبيق مستثنى من التحسين ✓':'البطارية: تحسين البطارية شغال — ممكن يمنع التنبيهات');
+  if(st.alarms!=null)L.push('تنبيهات مجدولة: '+nAr(st.alarms));
+  if(w.providers)L.push('ويدجت النظام شايفها: '+nAr(w.providers.length));
+  if(w.placed!=null)L.push('ويدجت على الشاشة: '+nAr(w.placed));
+  el.innerHTML=L.map(x=>'<div class="mut">'+x+'</div>').join('');
+ }
+ function on(id,fn){const b=document.getElementById(id);if(b)b.onclick=fn}
+ document.addEventListener('DOMContentLoaded',()=>{
+  on('nxNotif',()=>{const n=B();if(!n||!n.requestNotifyPermission)return toast('الإشعارات في تطبيق أندرويد بس');
+   const r=String(n.requestNotifyPermission());
+   toast(r==='granted'?'الإشعارات اتفعّلت':r==='asked'?'وافق على الطلب اللي ظهر':'الإذن مرفوض — فعّله من إعدادات التطبيق');
+   setTimeout(nxRender,900)});
+  on('nxExact',()=>{const n=B();if(!n||!n.openExactSettings)return toast('ده في تطبيق أندرويد بس');
+   n.openExactSettings();toast('فعّل «المنبهات والتذكيرات»')});
+  on('nxBatt',()=>{const n=B();if(!n||!n.openBatterySettings)return toast('ده في تطبيق أندرويد بس');
+   n.openBatterySettings();toast('اختار «بدون قيود»')});
+  on('nxRearm',()=>{const n=B();if(!n||!n.rearmNow)return toast('ده في تطبيق أندرويد بس');
+   const r=String(n.rearmNow());toast(r==='ok'?'اتجدولت التنبيهات من جديد':'تعذّرت إعادة الجدولة');nxRender()});
+  on('nxPin1',()=>{const n=B();if(!n||!n.pinWidget)return toast('ده في تطبيق أندرويد بس');
+   const r=String(n.pinWidget('lumen'));toast(r==='asked'?'وافق على الإضافة':'الشاشة دي مش بتدعم الإضافة المباشرة')});
+  on('nxPin2',()=>{const n=B();if(!n||!n.pinWidget)return toast('ده في تطبيق أندرويد بس');
+   const r=String(n.pinWidget('study'));toast(r==='asked'?'وافق على الإضافة':'الشاشة دي مش بتدعم الإضافة المباشرة')});
+  const nb=document.querySelector('nav button[data-t=sett]');
+  if(nb)nb.addEventListener('click',()=>setTimeout(nxRender,60));
+  nxRender();
+ });
+ window.nxRender=nxRender;
 })();
 
 </script>
