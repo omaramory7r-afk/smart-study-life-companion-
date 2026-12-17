@@ -194,6 +194,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card ayah"><div class="mut">آية تتجدد في كل مرة</div><p id="ay" data-nt></p><div class="mut" id="ar"></div><button class="ghost sm" id="ayN">آية أخرى</button></div>
   <div class="card"><div class="mut">الصلاة القادمة</div><div class="big" id="nextP">—</div><div class="mut" id="nextC"></div></div>
   <div class="card" id="streakCard"></div>
+  <div id="fcCard"></div>
   <div class="card" id="khatHome"></div>
   <div class="card" id="adhHome"></div>
   <div class="card"><h2>تابع دفاترك</h2><div id="cont"></div></div>
@@ -613,6 +614,59 @@ function streakRender(){
     (st.done>=st.n?'<div class="mut" style="margin-top:6px;color:#1E9E4A;font-weight:600">هدف النهاردة خلص ✓ السلسلة زادت</div>':'')
    :'<div class="mut" style="margin-top:4px">مفيش جلسات النهاردة — يوم راحة، والسلسلة مش هتتكسر.</div>');
 }
+/* ---------- توقّع المنهج: هتخلّص قبل الامتحان ولا لأ ---------- */
+const FC_WIN=14;
+function fcOccs(sub,toT){                 /* جلسات المادة من النهاردة ليوم الامتحان */
+ const t0=startOfToday(),out=[];
+ plan.forEach(b=>{if(b.sub!==sub)return;
+  for(let k=0;k<60;k++){const dt=occDate(b.d).getTime()+k*7*DAY0;
+   if(dt>toT)break;
+   if(dt>=t0)out.push({b:b,dt:new Date(dt)})}});
+ return out}
+function fcPace(sub){                     /* معدّلك الحقيقي: جلسات اتعلّمت ÷ أيام كان فيها جلسات */
+ const t0=startOfToday();let done=0,days=0;
+ for(let i=1;i<=FC_WIN;i++){
+  const dt=new Date(t0-i*DAY0);
+  const L=plan.filter(b=>b.d===dt.getDay()&&b.sub===sub);
+  if(!L.length)continue;
+  days++;done+=L.filter(b=>sessDoneFor(b,dt)).length;
+ }
+ return days?done/days:null}
+function fcFor(sub){
+ const d=examDays(sub);if(d==null||d<0)return null;
+ const exT=startOfToday()+d*DAY0;
+ const occ=fcOccs(sub,exT);
+ const rem=occ.filter(o=>!sessDoneFor(o.b,o.dt)).length;
+ const pace=fcPace(sub),avail=d+1,proj=pace==null?null:pace*avail;
+ return {sub:sub,d:d,rem:rem,total:occ.length,pace:pace,proj:proj,avail:avail,
+  need:rem?Math.ceil(rem/avail):0,
+  short:proj==null?null:Math.max(0,Math.ceil(rem-proj))}}
+const fcNum=p=>nAr((Math.round(p*10)/10).toString());
+function forecastRender(){
+ const el=$('#fcCard');if(!el)return;
+ const rows=subs.map(s=>fcFor(s.n)).filter(Boolean).sort((a,b)=>a.d-b.d);
+ if(!rows.length){el.innerHTML='';return}
+ el.innerHTML='<div class="card"><h3>توقّع المنهج <span class="mut" style="font-size:12px">من معدّلك إنت</span></h3>'+
+  '<div class="mut">محسوب من الجلسات اللي علّمتها في آخر '+nAr(FC_WIN)+' يوم، ومقارن بالجلسات اللي فاضلة قبل كل امتحان.</div>'+
+  rows.map(f=>{
+   const when=f.d===0?'امتحانها النهاردة':f.d===1?'امتحانها بكرة':'امتحانها بعد '+daysWord(f.d);
+   let pill,line;
+   if(!f.total){pill='<span class="pill">مفيش جلسات</span>';
+    line='مفيش جلسات للمادة دي قبل الامتحان. وزّع الجدول عشان أحسب التوقع.'}
+   else if(!f.rem){pill='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت ✓</span>';
+    line='كل جلسات '+esc(f.sub)+' اللي قبل الامتحان خلصت.'}
+   else if(f.pace==null){pill='<span class="pill">لسه مفيش معدّل</span>';
+    line='محتاج '+sessWord(f.need)+' في اليوم عشان تخلّص '+sessWord(f.rem)+' قبل الامتحان.'}
+   else if(f.pace===0){pill='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+sessWord(f.rem)+'</span>';
+    line='مفيش جلسة اتعلّمت في آخر '+nAr(FC_WIN)+' يوم. عشان تلحق لازم '+sessWord(f.need)+' في اليوم.'}
+   else if(f.proj>=f.rem){pill='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
+    line='معدّلك '+fcNum(f.pace)+' في اليوم، والـ '+sessWord(f.rem)+' هتاخد '+daysWord(Math.ceil(f.rem/f.pace))+' من الـ '+daysWord(f.avail)+' اللي فاضلة.'}
+   else{pill='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+sessWord(f.short)+'</span>';
+    line='معدّلك '+fcNum(f.pace)+' في اليوم، يعني هتخلّص '+sessWord(Math.floor(f.proj))+' من '+sessWord(f.rem)+' قبل الامتحان. عشان تلحق لازم '+sessWord(f.need)+' في اليوم.'}
+   return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>'+esc(f.sub)+'</b>'+pill+'</div>'+
+    '<div class="mut">'+when+(f.rem?' · فاضل '+sessWord(f.rem):'')+'</div>'+
+    '<div class="mut">'+line+'</div></div>'}).join('')+'</div>';
+}
 /* ---------- مؤقت التركيز ---------- */
 function focusPace(){const cut=startOfToday()-29*DAY0,xs=focusLog.filter(x=>x.at>=cut);
  if(xs.length<3)return 45;
@@ -715,7 +769,7 @@ function renderLists(){
   nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">نفس اللي الويدجت بيوريه</span></h3>'+
    (ns?'<div class="item"><span><b>'+esc(ns.sub||'—')+'</b> <span class="mut">'+studyWhen(ns,nw.getDay())+'</span></span><span class="mut">'+studyLeftTxt(ns)+'</span></div>'
      :'<div class="mut">مفيش جلسات متوزّعة. وزّع الجدول وهتلاقي جلسة النهاردة هنا.</div>')}
- streakRender();focusRender();statsRender();gradesRender();
+ streakRender();forecastRender();focusRender();statsRender();gradesRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
 function syncAlarms(){
