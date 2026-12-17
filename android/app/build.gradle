@@ -13,8 +13,8 @@ android {
         applicationId "com.omaramory.rafiq"
         minSdk 23
         targetSdk 34
-        versionCode 35
-        versionName "3.12"
+        versionCode 36
+        versionName "3.13"
     }
 
     signingConfigs {

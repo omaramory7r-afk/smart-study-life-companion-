@@ -220,6 +220,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div id="gWeak"></div>
     <div class="mut">بنحسب آخر ٣ درجات لكل مادة. ٧٠٪ هو الوزن العادي (×1.00)، واللي تحته وزنه بيزيد وبياخد نصيب أكبر من الجدول، زي ما تاريخ الامتحان بيعمل بالظبط.</div>
   </div>
+  <div id="lwCard"></div>
   <div class="card" id="nextCard"></div>
   <div id="planV"></div>
   <div class="card" id="focusCard"></div>
@@ -546,6 +547,8 @@ const bid=b=>b.d+'_'+b.start;
 function examNext(sub){const t=startOfToday();return exams.filter(x=>x.sub===sub&&x.at>=t).sort((a,b)=>a.at-b.at)[0]||null}
 function examDays(sub){const e=examNext(sub);return e?Math.round((e.at-startOfToday())/DAY0):null}
 /* الامتحان القريب بيرفع وزن المادة، فالجدول يميل ناحيتها */
+const EXAM_NEAR=7;
+function nearExam(){return subs.map(s=>({n:s.n,d:examDays(s.n)})).filter(x=>x.d!=null&&x.d>=0&&x.d<=EXAM_NEAR).sort((a,b)=>a.d-b.d)[0]||null}
 function subWeight(s){const d=examDays(s.n),b=s.w*gradeFactor(s.n);return b*(d==null?1:1+Math.max(0,(30-Math.min(d,30))/30)*2)}
 /* درجاتك: آخر ٣ درجات لكل مادة، والمادة اللي معدلها واطي وزنها بيزيد */
 function gradeAvg(sub){const g=grades.filter(x=>x.sub===sub).sort((a,b)=>b.at-a.at).slice(0,3);
@@ -644,6 +647,20 @@ function renderLists(){
    '<div class="mut">'+nAr(bh.length)+' جلسة من أول الأسبوع</div>'+bh.map(x=>`<div class="item"><span><b>${esc(x.b.sub)}</b> <span class="mut">${DAYS[x.b.d]} ${hm(x.b.start)} · ${x.dt.toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})}</span></span><button class="ghost sm" data-behind="${bid(x.b)}">خلصتها</button></div>`).join('')
    :'<div class="mut">مفيش جلسة فاتت عليك الأسبوع ده. كمّل كده.</div>');
   bc.querySelectorAll('[data-behind]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.behind);if(b)sessToggle(b,occDate(b.d))})}
+ const lwEl=$('#lwCard');
+ if(lwEl){const lw=store.get('lw',null),nx=nearExam();
+  if(nx&&lw&&lw.sub===nx.n&&lw.at){
+   const dd=nx.d;
+   lwEl.innerHTML='<div class="card" style="border:1px solid var(--acc)"><h3>خطة الأسبوع الأخير</h3>'+
+    '<div class="mut">'+esc(nx.n)+' امتحانها '+(dd===0?'النهاردة':'بعد '+nAr(dd)+' يوم')+'، فالخطة دي اتعملت على الأيام اللي فاضلة بس: '+
+    'كل جلساتها ('+nAr(lw.sess)+') اتحشرت في '+nAr(lw.ddays)+' '+(lw.ddays===1?'يوم':'أيام')+' ومفيش جلسة بعد الامتحان.</div></div>';
+  }else if(nx){
+   lwEl.innerHTML='<div class="card"><h3>خطة الأسبوع الأخير</h3><div class="mut">'+esc(nx.n)+' امتحانها بعد '+nAr(nx.d)+' يوم. '+
+    'الخطة الحالية لسه موزّعة على الأسبوع كله — دوس «وزّع الجدول» تاني عشان الجلسات تتلم في الأيام اللي فاضلة.</div>'+
+    '<div class="row"><button class="ghost sm" id="lwGo">وزّع تاني</button></div></div>';
+  }else lwEl.innerHTML='';
+  const lg=$('#lwGo');if(lg)lg.onclick=()=>$('#gen').click();
+ }
  const nc=$('#nextCard');
  if(nc){const nw=new Date(),ns=studyNext(plan,nw.getDay(),nw.getHours()*60+nw.getMinutes());
   nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">نفس اللي الويدجت بيوريه</span></h3>'+
@@ -695,13 +712,22 @@ $('#gen').onclick=()=>{if(!subs.length||!slots.length)return toast('أضف ما�
    cnt.fill(1);let left=N-W.length;
    while(left>0){let bi=0,bv=-1e9;for(let i=0;i<W.length;i++){const v=N*W[i].w/tot-cnt[i];if(v>bv){bv=v;bi=i}}cnt[bi]++;left--}
  }
+ /* خطة الأسبوع الأخير: مادة امتحانها قريب جلساتها تتحشر في الأيام اللي فاضلة قبل الامتحان */
+ const tDow=new Date().getDay(),dl={};
+ subs.forEach(s=>{const d=examDays(s.n);if(d!=null&&d>=0&&d<=EXAM_NEAR)dl[s.n]=d});
  /* توزيع الجلسات على الأيام بنسبة وزن كل مادة، وبعيد عن تكرار نفس المادة ورا بعضها */
- const rem=cnt.slice();let last=null;
- bl.forEach(b=>{let bi=-1,bv=-1e9;
-   for(let i=0;i<W.length;i++){if(rem[i]<=0)continue;const v=rem[i]*1000+W[i].w+(W[i].n!==last?2500:0);if(v>bv){bv=v;bi=i}}
-   if(bi<0)bi=0;
-   b.sub=W[bi].n;rem[bi]--;last=W[bi].n});
- plan=bl;save();
+ const rem=cnt.slice();let last=null;const out=[];
+ bl.forEach(b=>{const ahead=((b.d-tDow)%7+7)%7;let bi=-1,bv=-1e9;
+   for(let i=0;i<W.length;i++){if(rem[i]<=0)continue;const lim=dl[W[i].n];if(lim!=null&&ahead>lim)continue;
+     const v=rem[i]*1000+W[i].w+(W[i].n!==last?2500:0);if(v>bv){bv=v;bi=i}}
+   if(bi<0)return; /* اليوم ده بعد امتحان كل المواد اللي لسه ليها جلسات */
+   b.sub=W[bi].n;rem[bi]--;last=W[bi].n;out.push(b)});
+ plan=out;
+ const nk=Object.keys(dl);
+ if(nk.length){const s0=nk.slice().sort((a,b)=>dl[a]-dl[b])[0],ss=plan.filter(b=>b.sub===s0);
+  store.set('lw',{sub:s0,days:dl[s0],sess:ss.length,ddays:new Set(ss.map(b=>b.d)).size,at:Date.now()})}
+ else store.set('lw',null);
+ save();
  const near=subs.map(s=>({n:s.n,d:examDays(s.n)})).filter(x=>x.d!=null&&x.d<=7).sort((a,b)=>a.d-b.d);
  const weak=weakSubs();
  toast('تم توزيع '+nAr(bl.length)+' جلسة '+nAr(BL)+' دقيقة'+(near.length?' — الأولوية لـ '+near[0].n+' (امتحانه بعد '+nAr(near[0].d)+' يوم)':' بحسب صعوبة كل مادة')+(weak.length?' — وزن '+weak[0].n+' زاد (معدله '+nAr(Math.round(weak[0].a))+'٪)':''))};
