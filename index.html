@@ -224,6 +224,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="mut">بنحسب آخر ٣ درجات لكل مادة. ٧٠٪ هو الوزن العادي (×1.00)، واللي تحته وزنه بيزيد وبياخد نصيب أكبر من الجدول، زي ما تاريخ الامتحان بيعمل بالظبط.</div>
   </div>
   <div id="lwCard"></div>
+  <div id="mvCard"></div>
   <div class="card" id="nextCard"></div>
   <div id="planV"></div>
   <div class="card" id="focusCard"></div>
@@ -549,7 +550,7 @@ $('#notifBtn').onclick=async()=>{
   }
   try{const r=await Notification.requestPermission();toast(r==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات')}catch(e){toast('المتصفح لا يدعم الإشعارات هنا')}};
  window.__notifyPerm=st=>toast(st==='granted'?'تم تفعيل الإشعارات':'لم يتم تفعيل الإشعارات');
-function todayList(){const n=new Date(),k=n.toDateString();const a=plan.filter(b=>b.d===n.getDay()).map(b=>({t:b.start,x:hm(b.start)+' · '+b.sub+bookNote(b.sub)}));
+function todayList(){const n=new Date(),k=n.toDateString();const a=plan.filter(b=>b.d===n.getDay()).map(b=>{const t=effTimes(b,occDate(b.d));return {t:t.start,x:hm(t.start)+' · '+b.sub+bookNote(b.sub)}});
  evs.filter(e=>new Date(e.at).toDateString()===k).forEach(e=>{const d=new Date(e.at);a.push({t:d.getHours()*60+d.getMinutes(),x:hm(d.getHours()*60+d.getMinutes())+' · '+e.n})});
  a.sort((x,y)=>x.t-y.t);$('#todayList').innerHTML=a.length?a.map(i=>`<div class="item">${esc(i.x)}</div>`).join(''):'<div class="mut">لا مهام اليوم. أضف موادك من تبويب الجدول.</div>'}
 
@@ -586,6 +587,48 @@ function sessToggle(b,dt){const k=sessKey(b,dt);if(sessDone[k])delete sessDone[k
 function behindList(){const t0=startOfToday(),out=[];
  plan.forEach(b=>{const dt=occDate(b.d);if(dt.getTime()>=t0)return;if(sessDoneFor(b,dt))return;out.push({b:b,dt:dt})});
  out.sort((x,y)=>x.dt-y.dt||x.b.start-y.b.start);return out}
+/* ---------- لما جلسة تفوت: باقي اليوم يتظبّط لوحده ---------- */
+const MV_MAX=2;                                  /* أقصى مرة الجلسة الواحدة تتنقل في نفس اليوم */
+function mvMap(){return store.get('mv',{})||{}}
+function effTimes(b,dt){
+ const m=mvMap()[sessKey(b,dt)];
+ return m?{start:m.start,end:m.end,from:(m.from==null?null:m.from),n:m.n||1}:{start:b.start,end:b.end,from:null,n:0}}
+function autoRebalance(){
+ const now=new Date(),nm=now.getHours()*60+now.getMinutes(),dow=now.getDay(),dt=occDate(dow);
+ const L=plan.filter(b=>b.d===dow);if(!L.length)return 0;
+ const sl=slots.filter(x=>x.d===dow);if(!sl.length)return 0;
+ const lim=Math.max.apply(null,sl.map(x=>mins(x.to)));
+ if(!lim||lim<=nm)return 0;
+ const mv=mvMap(),key=b=>sessKey(b,dt);
+ const rows=L.map(b=>({b:b,k:key(b),t:effTimes(b,dt)}));
+ const missed=rows.filter(x=>!sessDone[x.k]&&x.t.end<nm&&x.t.n<MV_MAX);
+ if(!missed.length)return 0;
+ let cursor=Math.max(nm,Math.max.apply(null,rows.map(x=>x.t.end)));
+ cursor=Math.ceil(cursor/5)*5;
+ let moved=0,left=0;
+ const movedKeys=[];
+ missed.sort((a,b)=>a.t.start-b.t.start).forEach(x=>{
+  const dur=x.t.end-x.t.start;
+  if(cursor+dur>lim){left++;return}
+  mv[x.k]={start:cursor,end:cursor+dur,from:(x.t.from==null?x.t.start:x.t.from),n:(x.t.n||0)+1};
+  movedKeys.push(x.k);cursor+=dur+10;moved++;
+ });
+ if(!moved&&!left)return 0;
+ store.set('mv',mv);
+ const items=movedKeys.map(k=>{const r=missed.find(x=>x.k===k),m=mv[k];return {sub:r.b.sub,from:m.from,to:m.start}});
+ const old=store.get('mvNote',null);
+ store.set('mvNote',{at:Date.now(),items:(old&&old.at&&(Date.now()-old.at)<864e5&&old.items?old.items.concat(items):items),left:left});
+ return moved}
+function mvRender(){
+ const el=$('#mvCard');if(!el)return;
+ const note=store.get('mvNote',null);
+ const items=(note&&note.items)||[];
+ if(!note||(!items.length&&!note.left)){el.innerHTML='';return}
+ el.innerHTML='<div class="card"><h3>'+(items.length?'ظبّطت باقي اليوم':'باقي اليوم')+'</h3>'+
+  (items.length?'<div class="mut">'+items.map(x=>esc(x.sub)+' كانت '+hm(x.from)+' وفاتت، نقلتها لـ '+hm(x.to)).join('<br>')+'</div>':'')+
+  (note.left?'<div class="mut">وفي '+sessWord(note.left)+' مش لاقية وقت فاضي النهاردة — سيبها في «اللي فاتك» أو خلّصها بكرة.</div>':'')+
+  '<div class="row"><button class="ghost sm" id="mvUndo">رجّعها زي ما كانت</button></div></div>';
+ const u=$('#mvUndo');if(u)u.onclick=()=>{store.set('mv',{});store.set('mvNote',null);renderLists();toast('رجعت الجلسات لميعادها الأصلي')}}
 /* ---------- السلسلة وهدف اليوم ---------- */
 function dayStats(dt){const L=plan.filter(b=>b.d===dt.getDay());return {n:L.length,done:L.filter(b=>sessDoneFor(b,dt)).length}}
 function streakNow(){
@@ -742,7 +785,9 @@ function renderLists(){
  for(let d=0;d<7;d++){const L=plan.filter(b=>b.d===d);if(!L.length)continue;
   const dt=occDate(d),dn=L.filter(b=>sessDoneFor(b,dt)).length;
   h+=`<div class="card"><h3>${DAYS[d]} <span class="mut" style="font-size:12px">${nAr(dn)} من ${nAr(L.length)}</span></h3>`+
-   L.map(b=>{const ok=sessDoneFor(b,dt);return `<div class="item"><span${ok?' class="mut" style="text-decoration:line-through"':''}>${hm(b.start)}–${hm(b.end)}</span><b${ok?' style="opacity:.5"':''}>${esc(b.sub)}</b><button class="${ok?'':'ghost'} sm fit" data-sess="${bid(b)}">${ok?'تم ✓':'✓'}</button><button class="sm fit" data-focus="${bid(b)}">ابدأ</button></div>`}).join('')+'</div>'}
+   L.slice().sort((x,y)=>effTimes(x,dt).start-effTimes(y,dt).start).map(b=>{const ok=sessDoneFor(b,dt),t=effTimes(b,dt);
+    const mv=t.from!=null&&t.from!==t.start?' <span class="mut" style="font-size:11px">(اتنقلت من '+hm(t.from)+')</span>':'';
+    return `<div class="item"><span${ok?' class="mut" style="text-decoration:line-through"':''}>${hm(t.start)}–${hm(t.end)}${mv}</span><b${ok?' style="opacity:.5"':''}>${esc(b.sub)}</b><button class="${ok?'':'ghost'} sm fit" data-sess="${bid(b)}">${ok?'تم ✓':'✓'}</button><button class="sm fit" data-focus="${bid(b)}">ابدأ</button></div>`}).join('')+'</div>'}
  $('#planV').innerHTML=h;
  $('#planV').querySelectorAll('[data-sess]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.sess);if(b)sessToggle(b,occDate(b.d))});
  $('#planV').querySelectorAll('[data-focus]').forEach(bt=>bt.onclick=()=>{const b=plan.find(x=>bid(x)===bt.dataset.focus);if(b)focusStart(b)});
@@ -766,11 +811,12 @@ function renderLists(){
   const lg=$('#lwGo');if(lg)lg.onclick=()=>$('#gen').click();
  }
  const nc=$('#nextCard');
- if(nc){const nw=new Date(),ns=studyNext(plan,nw.getDay(),nw.getHours()*60+nw.getMinutes());
-  nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">نفس اللي الويدجت بيوريه</span></h3>'+
+ if(nc){const nw=new Date(),mvToday=Object.keys(mvMap()).some(k=>k.indexOf('@'+dkey(nw))>0);
+  const ns=studyNext(plan.map(b=>{const t=effTimes(b,occDate(b.d));return {d:b.d,start:t.start,end:t.end,sub:b.sub}}),nw.getDay(),nw.getHours()*60+nw.getMinutes());
+  nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">'+(mvToday?'المواعيد بعد ترتيب النهاردة':'نفس اللي الويدجت بيوريه')+'</span></h3>'+
    (ns?'<div class="item"><span><b>'+esc(ns.sub||'—')+'</b> <span class="mut">'+studyWhen(ns,nw.getDay())+'</span></span><span class="mut">'+studyLeftTxt(ns)+'</span></div>'
      :'<div class="mut">مفيش جلسات متوزّعة. وزّع الجدول وهتلاقي جلسة النهاردة هنا.</div>')}
- streakRender();forecastRender();focusRender();statsRender();gradesRender();
+ streakRender();forecastRender();mvRender();focusRender();statsRender();gradesRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
 function syncAlarms(){
@@ -1892,7 +1938,7 @@ qListRender();qHintRender();qMarkLabel();
 /* ---------- تشغيل ---------- */
 renderLists();renderPray();draw();check();syncPrayerAlarms();
 try{if(!store.get('updAt')||Date.now()-store.get('updAt')>864e5)setTimeout(()=>checkUpdate(true),2500)}catch(e){}
-setInterval(()=>{renderPray();check();renderPrayStat();prayTick()},15000);
+setInterval(()=>{renderPray();check();renderPrayStat();prayTick();if(autoRebalance())renderLists()},15000);
 try{syncAlarms()}catch(e){}
 
 /* ---------- الأذكار ---------- */
