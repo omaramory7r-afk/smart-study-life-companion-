@@ -178,6 +178,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 .qsheet-h{color:#9AA4C0;font-size:13px;margin-bottom:8px}
 .qsheet-t{font-family:Amiri,serif;font-size:20px;line-height:2;color:#E7EAF3;max-height:30vh;overflow:auto;margin-bottom:12px}
 .qflash{background:rgba(242,177,52,.22)!important;border-radius:6px}
+#lb_l mark,#lb_v mark{background:rgba(242,177,52,.35);color:inherit;border-radius:3px;padding:0 1px}
 #khatCard .row button,#khatHome .row button{font-size:13px}
 #qTaf.on{background:var(--acc);color:#111;border-color:var(--acc)}
 #cList .item{align-items:flex-start}
@@ -402,7 +403,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card"><div class="mut">كل ما تنشئه (شرح، ملخص، ترجمة، اختبار، واجب، مشروع، عرض) وكل ملف ترفعه يُحفظ تلقائيًا على هذا الجهاز، فلا تحتاج لرفعه مجددًا.</div>
     <div class="mut">كل حاجة بتتحفظ على الجهاز بس. النسخة الاحتياطية بقت ملف واحد فيه كل حاجة: المواد والجدول والخطة والمواعيد والختمة والبطاقات والأذكار والعلامة في المصحف والإعدادات. الاستيراد بيرجّعها كلها.</div></div>
   <div class="seg" id="lbseg" style="grid-template-columns:repeat(2,1fr)"><button data-m="items" class="on">النتائج</button><button data-m="docs">الملفات</button></div>
-  <div class="row"><input id="lb_q" dir="auto" placeholder="بحث"><select id="lb_t" class="fit"><option value="">كل الأنواع</option><option value="explain">شرح</option><option value="summary">ملخص</option><option value="translation">ترجمة</option><option value="quiz">اختبار</option><option value="hw">واجب</option><option value="project">مشروع</option><option value="deck">عرض</option></select></div>
+  <div class="row"><input id="lb_q" dir="auto" placeholder="بحث في الأسماء ونصوص الملفات"><select id="lb_t" class="fit"><option value="">كل الأنواع</option><option value="explain">شرح</option><option value="summary">ملخص</option><option value="translation">ترجمة</option><option value="quiz">اختبار</option><option value="hw">واجب</option><option value="project">مشروع</option><option value="deck">عرض</option></select></div>
   <div id="lb_l"></div>
   <div id="lb_v"></div>
   <div class="card"><div class="row"><button class="ghost sm" id="lb_exp">نسخة احتياطية</button><label class="ghost sm" style="text-align:center;padding:3px 10px;border-radius:999px;cursor:pointer">استيراد<input type="file" id="lb_imp" accept=".json" hidden></label><button class="ghost sm" id="lb_clr">حذف الكل</button></div></div>
@@ -2015,13 +2016,71 @@ async function libPickers(){
  const ds=(await LIB.all('docs')).sort((a,b)=>b.created-a.created);
  const o=ds.length?ds.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join(''):`<option value="">لا ملفات محفوظة</option>`;
  ['#lb_sel','#lb_selq'].forEach(s=>{$(s).innerHTML=o})}
+/* ---------- بحث في نص الملفات، مش في الاسم بس ---------- */
+const LB_SNIP=3;                                   /* كام سطر من الملف يظهر في النتائج */
+function docFind(d,q){
+ const res={count:0,lines:[]};if(!q)return res;
+ const low=String(d.text||'').toLowerCase(),ql=q.toLowerCase();
+ if(!ql)return res;
+ let i=low.indexOf(ql),guard=0;
+ while(i>=0&&guard<50000){
+  res.count++;
+  const ls=low.lastIndexOf('\n',i)+1;
+  let le=low.indexOf('\n',i);if(le<0)le=low.length;
+  if(res.lines.length<LB_SNIP&&!res.lines.some(x=>x.s===ls))res.lines.push({s:ls,e:le});
+  i=low.indexOf(ql,i+ql.length);guard++;
+ }
+ return res}
+function hl(txt,q){                               /* تلوين المطابقة من غير ما النص يتنفّذ */
+ const t=String(txt==null?'':txt),ql=String(q||'').toLowerCase();
+ if(!ql)return esc(t);
+ const low=t.toLowerCase();let o='',i=0,guard=0;
+ while(guard<400){const j=low.indexOf(ql,i);if(j<0)break;
+  o+=esc(t.slice(i,j))+'<mark>'+esc(t.slice(j,j+ql.length))+'</mark>';i=j+ql.length;guard++}
+ return o+esc(t.slice(i))}
+function docExcerpt(d,q){                          /* الملفات الكبيرة: بنعرض حوالين المطابقة بس */
+ const t=String(d.text||''),ql=String(q||'').toLowerCase();
+ if(!ql||!t)return {txt:t.slice(0,20000),cut:t.length>20000};
+ const i=t.toLowerCase().indexOf(ql);
+ if(i<0)return {txt:t.slice(0,20000),cut:t.length>20000};
+ const a=Math.max(0,i-1500),b=Math.min(t.length,i+2500);
+ return {txt:(a>0?'…\n':'')+t.slice(a,b)+(b<t.length?'\n…':''),cut:true}}
+async function libOpenDoc(id,q){
+ const d=(await LIB.all('docs')).find(x=>x.id===id);if(!d)return;
+ const v=$('#lb_v');if(!v)return;
+ const f=q?docFind(d,q):null,ex=docExcerpt(d,q);
+ const box=document.createElement('div');
+ box.innerHTML='<div class="card"><h3 dir="auto">'+esc(d.name)+'</h3>'+
+  (f&&f.count?'<div class="mut">'+nAr(f.count)+' نتيجة لـ «'+esc(q)+'»</div>':'')+
+  '<div class="pw" dir="auto" id="lb_doc">'+hl(ex.txt,q)+'</div>'+
+  (ex.cut?'<div class="mut">بيتعرض الجزء اللي حوالين البحث بس.</div>':'')+'</div>';
+ v.innerHTML='';v.appendChild(box);
+ v.scrollIntoView({block:'start'});
+ const m=v.querySelector('mark');if(m&&m.scrollIntoView)m.scrollIntoView({block:'center'})}
 async function libList(){
  if(!$('#lib').classList.contains('on'))return;
- const q=$('#lb_q').value.trim().toLowerCase(),t=$('#lb_t').value;
+ const raw=$('#lb_q').value.trim(),q=raw.toLowerCase(),t=$('#lb_t').value;
  $('#lb_t').hidden=LBM==='docs';
  if(LBM==='docs'){
-  const ds=(await LIB.all('docs')).filter(d=>!q||d.name.toLowerCase().includes(q)).sort((a,b)=>b.created-a.created);
-  $('#lb_l').innerHTML=ds.map(d=>`<div class="item" data-id="${esc(d.id)}"><span dir="auto"><b>${esc(d.name)}</b><br><span class="mut">${Math.max(1,Math.round(d.text.length/1000))}K · ${lbDate(d.created)}</span></span><span><button class="ghost sm lu">للمحاضرة</button> <button class="ghost sm lq">للاختبار</button> <button class="ghost sm ld">حذف</button></span></div>`).join('')||`<div class="mut">لا توجد ملفات محفوظة بعد.</div>`;
+  const all=await LIB.all('docs'),rows=[];
+  for(const d of all){
+   if(!q){rows.push({d:d,f:null});continue}
+   const f=docFind(d,q),nm=String(d.name||'').toLowerCase().includes(q);
+   if(f.count||nm)rows.push({d:d,f:f,nm:nm});
+  }
+  if(q)rows.sort((a,b)=>((b.f?b.f.count:0)-(a.f?a.f.count:0))||(b.d.created-a.d.created));
+  else rows.sort((a,b)=>b.d.created-a.d.created);
+  $('#lb_l').innerHTML=rows.map(r=>{
+   const d=r.d,f=r.f;
+   const meta=(f&&f.count)?nAr(f.count)+' نتيجة في نص الملف':(q?'الاسم فيه البحث':Math.max(1,Math.round(d.text.length/1000))+'K · '+lbDate(d.created));
+   const snips=(f&&f.lines.length)?'<div class="mut" dir="auto" style="margin-top:4px">'+f.lines.map(x=>'…'+hl(d.text.slice(x.s,Math.min(x.e,x.s+160)),raw)+'…').join('<br>')+'</div>':'';
+   const btns=(q?'<button class="ghost sm lf">افتح عند المطابقة</button>':'')+
+    '<button class="ghost sm lu">للمحاضرة</button><button class="ghost sm lq">للاختبار</button><button class="ghost sm ld">حذف</button>';
+   if(q)return '<div class="item" data-id="'+esc(d.id)+'" style="display:block"><div dir="auto"><b>'+esc(d.name)+'</b></div>'+
+    '<div class="mut">'+meta+'</div>'+snips+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+btns+'</div></div>';
+   return '<div class="item" data-id="'+esc(d.id)+'"><span dir="auto"><b>'+esc(d.name)+'</b><br><span class="mut">'+meta+'</span></span><span>'+btns+'</span></div>'}).join('')||
+    '<div class="mut">'+(q?'مفيش ملف فيه «'+esc(raw)+'» — جرّب كلمة تانية.':'لا توجد ملفات محفوظة بعد.')+'</div>';
  }else{
   const it=(await LIB.all('items')).filter(x=>(!t||x.type===t)&&(!q||(x.name||'').toLowerCase().includes(q))).sort((a,b)=>b.created-a.created);
   $('#lb_l').innerHTML=it.map(x=>`<div class="item" data-id="${esc(x.id)}"><span dir="auto"><b>${esc(x.name||'—')}</b> <span class="pill">${LIBT[x.type]||''}</span><br><span class="mut">${lbDate(x.created)}</span></span><span><button class="ghost sm lo">افتح</button> <button class="ghost sm ld">حذف</button></span></div>`).join('')||`<div class="mut">لا توجد نتائج محفوظة بعد.</div>`}}
@@ -2047,13 +2106,14 @@ $('#lb_l').addEventListener('click',async e=>{
  const row=e.target.closest('.item');if(!row)return;const id=row.dataset.id,st=LBM==='docs'?'docs':'items';
  if(e.target.closest('.ld')){arm(e.target.closest('.ld'),async()=>{await LIB.del(st,id);$('#lb_v').innerHTML='';libRefresh()});return}
  if(e.target.closest('.lo'))return libOpen(id);
+ if(e.target.closest('.lf'))return libOpenDoc(id,$('#lb_q').value.trim());
  const dd=(await LIB.all('docs')).find(x=>x.id===id);if(!dd)return;
  if(e.target.closest('.lu')){docs.push({name:dd.name,text:dd.text});renderFiles();go('mind')}
  if(e.target.closest('.lq')){$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+dd.text.slice(0,12000);go('quiz')}});
 $('#lb_add').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$('#lb_sel').value);if(!d)return toast('لا ملفات محفوظة');docs.push({name:d.name,text:d.text,pages:d.pages||null,bytes:d.bytes||null});renderFiles()};
 $('#lb_addq').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$('#lb_selq').value);if(!d)return toast('لا ملفات محفوظة');$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+d.text.slice(0,12000)};
 document.querySelectorAll('#lbseg button').forEach(b=>b.onclick=()=>{LBM=b.dataset.m;document.querySelectorAll('#lbseg button').forEach(x=>x.classList.toggle('on',x===b));$('#lb_v').innerHTML='';libList()});
-$('#lb_q').oninput=libList;$('#lb_t').onchange=libList;
+let lbTO=null;$('#lb_q').oninput=()=>{clearTimeout(lbTO);lbTO=setTimeout(libList,180)};$('#lb_t').onchange=libList;
 document.querySelector('nav button[data-t=lib]').addEventListener('click',()=>setTimeout(libList,0));
 const b64bytes=b=>{let o='';const C=0x8000;for(let i=0;i<b.length;i+=C)o+=String.fromCharCode.apply(null,b.subarray(i,i+C));return btoa(o)};
 async function saveTextFile(name,text,mime){
