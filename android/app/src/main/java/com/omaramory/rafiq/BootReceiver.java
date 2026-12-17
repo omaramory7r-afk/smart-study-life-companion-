@@ -9,13 +9,18 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         String a = intent == null ? "" : String.valueOf(intent.getAction());
-        if (Intent.ACTION_BOOT_COMPLETED.equals(a) || "android.intent.action.QUICKBOOT_POWERON".equals(a)) {
+        boolean replaced = "android.intent.action.MY_PACKAGE_REPLACED".equals(a);
+        if (Intent.ACTION_BOOT_COMPLETED.equals(a) || "android.intent.action.QUICKBOOT_POWERON".equals(a) || replaced) {
             try {
                 Reminders.restore(c);
             } catch (Exception ignored) {
             }
             try {
                 Auto.rearm(c, true);
+            } catch (Exception ignored) {
+            }
+            try {
+                Notifier.ensureChannel(c);
             } catch (Exception ignored) {
             }
         }
