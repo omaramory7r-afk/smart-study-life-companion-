@@ -330,6 +330,35 @@ public class MainActivity extends Activity {
             }
         }
         @JavascriptInterface
+        public String copyText(String text) {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm == null || text == null) return "error";
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Lumen", text));
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String shareText(String text) {
+            try {
+                if (text == null) return "error";
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                Intent chooser = Intent.createChooser(send, "مشاركة الآية");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
         public String notifyState() {
             try {
                 return Notifier.allowed(MainActivity.this) ? "granted" : "ask";
