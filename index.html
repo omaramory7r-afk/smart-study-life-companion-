@@ -285,6 +285,13 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     </div>
     <div class="card" id="khatCard"></div>
     <div class="card" id="qMarksCard"></div>
+    <div class="card" id="hifzCard">
+      <h3>حفظ القرآن</h3>
+      <div class="mut">سجّل اللي حفظته (سورة وآيات)، وهو يرجعلك للمراجعة على نفس جدول بطاقات المراجعة: بكرة، وبعدها ٣ أيام، وبعدها أسبوع، وهكذا — وكل مرة تقول صعب ولا سهل يتغيّر الموعد.</div>
+      <div class="row"><select id="hzS" class="fit"></select><input id="hzF" type="number" inputmode="numeric" placeholder="من آية" style="max-width:96px"><input id="hzT" type="number" inputmode="numeric" placeholder="لآية" style="max-width:96px"></div>
+      <div class="row"><button class="fit" id="hzAdd">أضف للحفظ</button><span class="mut fit" id="hzStat"></span></div>
+      <div id="hzList"></div>
+    </div>
     <div id="qList"></div>
     <div class="mut" style="text-align:center;margin:16px 0 4px">النص القرآني من مشروع تنزيل — tanzil.net · التفسير: تفسير الجلالين</div>
   </div>
@@ -475,6 +482,16 @@ function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)
 function vNotif(){try{return (window.RafiqAndroid&&window.RafiqAndroid.notify)?window.RafiqAndroid:null}catch(e){return null}}
 function notify(t,b,quiet,noTray){toast(t+' — '+b);if(quiet)beep();try{if(window.Notification&&Notification.permission==='granted'){new Notification(t,{body:b,silent:true});return}}catch(e){}if(!window.Notification&&!noTray){const n=vNotif();if(n)try{n.notify(t,b)}catch(e){}}}
 const mins=t=>{const [h,m]=t.split(':');return +h*60+ +m},hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+/* ---------- الحفظ: نفس حساب بطاقات المراجعة بالظبط ---------- */
+function srStep(it,g){
+ const o={ef:it.ef||2.5,ivl:it.ivl||0,lapses:it.lapses||0,reps:(it.reps||0)+1};
+ if(g===0){o.ivl=0;o.ef=Math.max(1.3,o.ef-0.2);o.lapses++}
+ else if(g===1){o.ivl=Math.max(1,(o.ivl||1)*1.2);o.ef=Math.max(1.3,o.ef-0.15)}
+ else if(g===2){o.ivl=o.ivl?Math.max(1,Math.round(o.ivl*o.ef)):1}
+ else{o.ivl=Math.round((o.ivl||1)*(o.ef+0.3));o.ef=Math.min(2.8,o.ef+0.15)}
+ o.due=Date.now()+(g===0?10*6e4:o.ivl*864e5);
+ return o;
+}
 /* ---------- جلسة النهاردة الجاية: نفس الحساب اللي الويدجت بيعمله على الجهاز ---------- */
 function studyNext(list,nowDow,nowMin){
  const P=(list||[]).filter(b=>b&&typeof b.start==='number'&&typeof b.end==='number'&&b.end>b.start);
@@ -4541,6 +4558,53 @@ self.onmessage = function(ev){
     if(nb)nb.addEventListener('click',()=>{fillDocs();state()});
   });
   window.__gc={fill:fillDocs,state:state,gen:()=>gen};
+})();
+
+</script>
+<script>
+/* ===== حفظ القرآن: نفس جدول المراجعة المتباعدة بتاع البطاقات ===== */
+(function(){
+ const KEY='hifz';
+ const load=()=>{const a=store.get(KEY,[]);return Array.isArray(a)?a:[]};
+ const save=a=>store.set(KEY,a);
+ function suraName(n){try{if(typeof QURAN!=='undefined'&&QURAN[n-1])return QURAN[n-1][0]}catch(e){}return 'سورة '+n}
+ function fmtDue(t){const d=new Date(t),n=new Date();
+  const dd=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5);
+  if(dd<=0)return 'النهاردة';if(dd===1)return 'بكرة';if(dd<7)return 'بعد '+nAr(dd)+' أيام';
+  return d.toLocaleDateString('ar-EG',{day:'numeric',month:'short'})}
+ function render(){
+  const sel=$('#hzS');
+  if(sel&&!sel.options.length){let h='';for(let i=1;i<=114;i++)h+='<option value="'+i+'">'+i+' · '+esc(suraName(i))+'</option>';sel.innerHTML=h}
+  const a=load().slice().sort((x,y)=>x.due-y.due),due=a.filter(x=>x.due<=Date.now()).length;
+  const st=$('#hzStat');if(st)st.textContent=a.length?('عندك '+nAr(due)+' مراجعة النهاردة من '+nAr(a.length)):'';
+  const L=$('#hzList');if(!L)return;
+  if(!a.length){L.innerHTML='<div class="mut">لسه مفيش حفظ مسجّل. ابدأ بسورة قصيرة وآية أو آيتين.</div>';return}
+  L.innerHTML=a.map(x=>{const isDue=x.due<=Date.now(),rng=x.from===x.to?nAr(x.from):nAr(x.from)+'–'+nAr(x.to);
+   return '<div class="item"><span><b>'+esc(suraName(x.sura))+'</b> <span class="mut">آية '+rng+'</span> <span class="pill">'+fmtDue(x.due)+'</span></span><span>'+
+    (isDue?'<button class="ghost sm" data-hz0="'+x.id+'">صعب</button> <button class="ghost sm" data-hz1="'+x.id+'">متوسط</button> <button class="sm" data-hz3="'+x.id+'">سهل</button> ':'')+
+    '<button class="ghost sm" data-hzd="'+x.id+'">حذف</button></span></div>'}).join('');
+  L.querySelectorAll('[data-hz0]').forEach(b=>b.onclick=()=>grade(b.dataset.hz0,0));
+  L.querySelectorAll('[data-hz1]').forEach(b=>b.onclick=()=>grade(b.dataset.hz1,1));
+  L.querySelectorAll('[data-hz3]').forEach(b=>b.onclick=()=>grade(b.dataset.hz3,3));
+  L.querySelectorAll('[data-hzd]').forEach(b=>b.onclick=()=>{save(load().filter(x=>x.id!==b.dataset.hzd));render();toast('اتشال من الحفظ')});
+ }
+ function grade(id,g){const a=load(),it=a.find(x=>x.id===id);if(!it)return;
+  Object.assign(it,srStep(it,g));save(a);render();
+  toast(g===0?'هترجع بعد ١٠ دقايق':'المراجعة الجاية '+fmtDue(it.due))}
+ function add(){
+  const s=+$('#hzS').value,f=+($('#hzF').value||1),t=+($('#hzT').value||$('#hzF').value||1);
+  if(!(s>=1&&s<=114))return toast('اختار السورة');
+  if(!(f>=1)||!(t>=f))return toast('الآيات من الأصغر للأكبر');
+  const a=load();
+  if(a.some(x=>x.sura===s&&x.from===f&&x.to===t))return toast('النطاق ده متسجل قبل كده');
+  a.push({id:'h'+Date.now()+Math.random().toString(36).slice(2,6),sura:s,from:f,to:t,due:Date.now(),ivl:0,ef:2.5,reps:0,lapses:0,added:Date.now()});
+  save(a);$('#hzF').value='';$('#hzT').value='';render();toast('اتسجل — راجعه النهاردة');
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+  const b=$('#hzAdd');if(b)b.onclick=add;render();
+  const nb=document.querySelector('nav button[data-t=quran]');if(nb)nb.addEventListener('click',render);
+ });
+ window.hifzRender=render;
 })();
 
 </script>
