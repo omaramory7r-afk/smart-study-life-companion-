@@ -606,8 +606,8 @@ function streakRender(){
  const t=new Date(),st=dayStats(t),cur=streakNow(),best=streakBest();
  const pct=st.n?Math.round(st.done/st.n*100):0;
  el.innerHTML='<h3>سلسلتك</h3>'+
-  '<div style="display:flex;align-items:baseline;gap:10px"><div style="font-size:30px;font-weight:700;color:var(--acc)">'+(cur?nAr(cur)+' '+(cur===1?'يوم':'أيام')+' ورا بعض':'لسه بدري')+'</div>'+
-  '<div class="mut">أطول سلسلة: '+nAr(best)+' '+(best===1?'يوم':'أيام')+'</div></div>'+
+  '<div style="font-size:27px;font-weight:700;color:var(--acc);line-height:1.3">'+(cur?nAr(cur)+' '+(cur===1?'يوم':'أيام')+' ورا بعض':'لسه بدري')+'</div>'+
+  '<div class="mut">أطول سلسلة: '+nAr(best)+' '+(best===1?'يوم':'أيام')+'</div>'+
   (st.n?'<div class="mut" style="margin-top:4px">هدف النهاردة: خلّصت '+nAr(st.done)+' من '+nAr(st.n)+' جلسة</div>'+
     '<div style="height:6px;background:var(--field);border-radius:99px;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--acc)"></div></div>'+
     (st.done>=st.n?'<div class="mut" style="margin-top:6px;color:#1E9E4A;font-weight:600">هدف النهاردة خلص ✓ السلسلة زادت</div>':'')
