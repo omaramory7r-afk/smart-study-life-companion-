@@ -369,6 +369,15 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="row"><textarea id="cb" rows="2" dir="auto" placeholder="الجواب"></textarea></div>
     <div class="row"><button class="fit" id="cAdd">أضف بطاقة</button><span class="mut fit" id="cStat"></span></div>
   </div>
+  <div class="card" id="gcCard">
+    <h3>بطاقات من محفوظاتي</h3>
+    <div class="mut">اختار ملف محفوظ عندك، والتطبيق يقراه ويعمل منه بطاقات مراجعة بدل ما تكتبهم بإيدك. الميزة دي لوحدها محتاجة مفتاح Gemini ونت — البطاقات اللي بتكتبها بنفسك والمراجعة شغالين بدون نت.</div>
+    <div class="row"><select id="gcDoc" class="fit"></select><select id="gcN" class="fit"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></div>
+    <div class="row"><button id="gcGo" style="width:100%">ولّد بطاقات من الملف</button></div>
+    <div id="gcState" class="mut" style="margin-top:6px"></div>
+    <div id="gcMsg" class="mut"></div>
+    <div id="gcPrev"></div>
+  </div>
   <div class="card" id="cReview"></div>
   <div id="cList"></div>
 </section>
@@ -4338,6 +4347,106 @@ self.onmessage = function(ev){
     const nb=document.querySelector('nav button[data-t=cards]');
     if(nb)nb.addEventListener('click',render);
   });
+})();
+
+</script>
+<script>
+/* ===== توليد بطاقات مراجعة من ملفات محفوظاتي (Gemini، اختياري) ===== */
+(function(){
+  const DECK='cards';
+  let gen=[],msgKind='';
+  const deckLoad=()=>{const a=store.get(DECK,[]);return Array.isArray(a)?a:[]};
+  const hasKey=()=>{try{return !!(window.Gemini&&String(window.Gemini.key()||'').trim())}catch(e){return false}};
+  function msg(t,bad){const m=$('#gcMsg');if(!m)return;m.textContent=t||'';m.style.color=bad?'#E5484D':'';msgKind=t?(bad?'err':'info'):''}
+  function state(){
+    const st=$('#gcState'),b=$('#gcGo');
+    if(!st)return;
+    const k=hasKey(),on=(typeof navigator!=='undefined'&&navigator.onLine===false)?false:true;
+    st.textContent=!k?'Gemini: مفيش مفتاح — التوليد مقفول.':(on?'Gemini متسجل ✓ · النت شغال.':'Gemini متسجل ✓ · مفيش نت دلوقتي.');
+    st.style.color=!k?'#E5484D':'';
+    if(b)b.disabled=false;
+  }
+  async function fillDocs(){
+    const sel=$('#gcDoc'); if(!sel)return;
+    let ds=[];
+    try{if(typeof LIB!=='undefined'&&LIB&&LIB.all)ds=(await LIB.all('docs'))||[]}catch(e){ds=[]}
+    ds=ds.sort((a,b)=>b.created-a.created);
+    sel.innerHTML=ds.length?ds.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join(''):'<option value="">مفيش ملفات محفوظة</option>';
+    if(!ds.length){if(msgKind!=='err')msg('محفوظاتي فاضية. ارفع ملف من تبويب «محفوظاتي» الأول وبعدين ارجع هنا.',true)}
+    else if(!gen.length)msg('');
+    state();
+  }
+  function renderPrev(){
+    const p=$('#gcPrev'); if(!p)return;
+    if(!gen.length){p.innerHTML='';return}
+    p.innerHTML='<div class="mut" style="margin-top:8px">'+qar(gen.length)+' بطاقة جاهزة. شيل اللي مش عاجبك وبعدين أضفهم للمراجعة.</div>'+
+      gen.map((c,i)=>'<div class="item"><span dir="auto"><b>'+esc(c.q)+'</b><div class="mut" dir="auto">'+esc(c.a)+'</div></span><button class="ghost sm" data-gx="'+i+'">شيل</button></div>').join('')+
+      '<div class="row"><button id="gcAddAll" style="width:100%">أضف '+qar(gen.length)+' بطاقة للمراجعة</button></div>';
+    p.querySelectorAll('[data-gx]').forEach(b=>b.onclick=()=>{gen.splice(+b.dataset.gx,1);renderPrev()});
+    const add=$('#gcAddAll'); if(add)add.onclick=commit;
+  }
+  function commit(){
+    if(!gen.length)return;
+    const all=deckLoad(),now=Date.now(),n=gen.length;
+    gen.forEach(c=>{all.push({id:'g'+now+Math.random().toString(36).slice(2,7),front:c.q,back:c.a,due:now,ivl:0,ef:2.5,reps:0,lapses:0,added:now,src:'ai'})});
+    store.set(DECK,all); gen=[]; renderPrev();
+    msg('اتضافت '+qar(n)+' بطاقة للمراجعة. هتلاقيها تحت في «بطاقاتك».');
+    try{window.cardsRender&&window.cardsRender()}catch(e){}
+  }
+  function explain(e){
+    const c=e&&e.code;
+    if(c==='unavailable')return 'ضيف مفتاح Gemini من تبويب الإعدادات الأول. البطاقات اللي بتكتبها بنفسك شغالة من غيره.';
+    if(c==='network')return 'مفيش اتصال بالنت. التوليد محتاج نت، وكل حاجة تانية في التطبيق شغالة من غير نت.';
+    if(c==='unauthorized')return 'مفتاح Gemini مرفوض. راجع المفتاح في الإعدادات.';
+    if(c==='rate_limited'||c==='busy')return 'جوجل مشغول أو الحد خلص. جرّب بعد شوية.';
+    if(c==='invalid_json')return 'رد الموديل مش مفهوم. جرّب تاني.';
+    if(c==='cancelled')return 'اتوقف.';
+    if(c==='empty')return 'الموديل مرجّعش بطاقات من الملف ده. جرّب ملف تاني أو عدد أقل.';
+    return 'تعذّر التوليد: '+((e&&e.message)||'خطأ غير معروف');
+  }
+  async function run(){
+    const sel=$('#gcDoc'),b=$('#gcGo');
+    if(!hasKey())return msg('ضيف مفتاح Gemini من تبويب الإعدادات الأول. البطاقات اللي بتكتبها بنفسك شغالة من غيره.',true);
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return msg('مفيش نت دلوقتي. وصّل النت وجرّب تاني.',true);
+    if(!sel||!sel.value)return msg('مفيش ملف محفوظ تختاره. ارفع ملف من «محفوظاتي» الأول.',true);
+    let doc=null;
+    try{doc=(await LIB.all('docs')).find(d=>d.id===sel.value)||null}catch(e){}
+    if(!doc)return msg('مش لاقي الملف ده في محفوظاتي.',true);
+    const n=parseInt($('#gcN').value,10)||15;
+    const txt=String(doc.text||'').slice(0,14000);
+    if(txt.replace(/\s/g,'').length<200)return msg('الملف ده نصه قليل أوي، مش هيكفي لبطاقات. جرّب ملف تاني.',true);
+    if(b){b.disabled=true;b.textContent='بيولّد…'}
+    msg('بقرا الملف وبيولّد '+qar(n)+' بطاقة…');
+    try{
+      const prompt='اعمل '+n+' بطاقة مراجعة من المادة الدراسية دي.\n'+
+        'الملف اسمه: '+doc.name+'\n'+
+        'اكتب السؤال والجواب بنفس لغة النص (عربي لو النص عربي).\n'+
+        'كل سؤال يكون محدد وقصير، وكل جواب من النص نفسه في سطر أو اتنين. ممنوع تألّف معلومات مش في النص.\n'+
+        'رجّع JSON بس بالشكل ده: {"cards":[{"q":"السؤال","a":"الجواب"}]}\n\nالنص:\n'+txt;
+      const out=await window.Gemini.sample.json([{role:'user',content:prompt}],{maxTokens:4096});
+      const arr=(out&&out.cards)||[];
+      gen=arr.map(x=>({q:String(x.q||x.front||x.question||'').trim(),a:String(x.a||x.back||x.answer||'').trim()})).filter(x=>x.q&&x.a);
+      if(!gen.length)throw Object.assign(new Error('empty'),{code:'empty'});
+      msg('');
+      renderPrev();
+      if(gen.length<n)msg('طلع '+qar(gen.length)+' بطاقة من '+qar(n)+' اللي طلبتها — الملف يمكن مش فيه تفاصيل كفاية.');
+    }catch(e){
+      gen=[];renderPrev();
+      msg(explain(e),true);
+    }finally{
+      if(b){b.disabled=false;b.textContent='ولّد بطاقات من الملف'}
+      state();
+    }
+  }
+  document.addEventListener('DOMContentLoaded',()=>{
+    const go=$('#gcGo'); if(!go)return;
+    go.onclick=run;
+    fillDocs();
+    window.addEventListener('online',state); window.addEventListener('offline',state);
+    const nb=document.querySelector('nav button[data-t=cards]');
+    if(nb)nb.addEventListener('click',()=>{fillDocs();state()});
+  });
+  window.__gc={fill:fillDocs,state:state,gen:()=>gen};
 })();
 
 </script>
