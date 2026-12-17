@@ -244,6 +244,11 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="mut">وقت الاختبار</div>
     <div class="row"><select id="qTime"><option value="0">بدون وقت</option><option value="5">٥ دقايق</option><option value="10" selected>١٠ دقايق</option><option value="15">١٥ دقيقة</option><option value="20">٢٠ دقيقة</option><option value="30">٣٠ دقيقة</option></select><span class="mut fit">العداد بيبدأ مع أول سؤال</span></div>
     <button id="qg" style="width:100%">أنشئ الاختبار</button><div class="mut" id="qst"></div><div class="row"><select id="lb_selq"></select><button class="fit ghost sm" id="lb_addq">أضف من المحفوظة</button></div></div>
+  <div class="card"><h3>امتحان شامل في مادة</h3>
+    <div class="mut">بيجمع كل اللي محفوظ في المادة: ملفاتها في محفوظاتي، والاختبارات المحفوظة اللي باسمها، وأي بطاقات متسجّلة عليها — ويعمل منهم امتحان واحد على المنهج كله، وبعدها تقرير بنقاط ضعفك.</div>
+    <div class="row"><select id="sxSub" class="fit"></select><select id="sxN" class="fit"><option>10</option><option selected>15</option><option>20</option><option>25</option></select></div>
+    <button id="sxGo" style="width:100%">ابدأ الامتحان الشامل</button>
+    <div class="mut" id="sxSt"></div><div id="sxLast"></div></div>
   <div id="qClock" class="mut" style="margin:6px 0;font-weight:600"></div>
   <div id="qout"></div>
   <div class="card" id="qStats"></div>
@@ -646,6 +651,7 @@ function streakNow(){
 }
 function streakBest(){const b=store.get('streakBest',0)||0,c=streakNow();if(c>b){store.set('streakBest',c);return c}return b}
 const sessWord=n=>n===1?'جلسة':n===2?'جلستين':n<=10?nAr(n)+' جلسات':nAr(n)+' جلسة';
+const qWord=n=>n===1?'سؤال':n===2?'سؤالين':n<=10?nAr(n)+' أسئلة':nAr(n)+' سؤال';
 function streakRender(){
  const el=$('#streakCard');if(!el)return;
  const t=new Date(),st=dayStats(t),cur=streakNow(),best=streakBest();
@@ -816,7 +822,7 @@ function renderLists(){
   nc.innerHTML='<h3>جلسة النهاردة <span class="mut" style="font-size:12px">'+(mvToday?'المواعيد بعد ترتيب النهاردة':'نفس اللي الويدجت بيوريه')+'</span></h3>'+
    (ns?'<div class="item"><span><b>'+esc(ns.sub||'—')+'</b> <span class="mut">'+studyWhen(ns,nw.getDay())+'</span></span><span class="mut">'+studyLeftTxt(ns)+'</span></div>'
      :'<div class="mut">مفيش جلسات متوزّعة. وزّع الجدول وهتلاقي جلسة النهاردة هنا.</div>')}
- streakRender();forecastRender();mvRender();focusRender();statsRender();gradesRender();
+ streakRender();forecastRender();mvRender();focusRender();statsRender();gradesRender();sxSubRender();
  todayList()}
 function vAlarm(){try{return (window.RafiqAndroid&&window.RafiqAndroid.scheduleReminder)?window.RafiqAndroid:null}catch(e){return null}}
 function syncAlarms(){
@@ -976,7 +982,7 @@ function qStatsRender(){const el=$('#qStats');if(!el)return;const a=qScores();
  el.innerHTML='<h3>نتايجك <span class="mut" style="font-size:12px">'+nAr(a.length)+' اختبار · أحسن '+nAr(best)+'٪ · متوسط '+nAr(avg)+'٪</span></h3>'+
   last.map(x=>'<div class="item"><span><b>'+nAr(x.pc)+'٪</b> <span class="mut">'+nAr(x.n)+' سؤال · '+(x.sec?(Math.max(1,Math.round(x.sec/60))+' دقيقة'):'بدون وقت')+(x.to?' · خلص الوقت':'')+'</span></span><span class="mut">'+new Date(x.at).toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'short'})+'</span></div>').join('');
 }
-function rec(q,v){results.push({t:(q.topic||'').trim(),v:Math.max(0,Math.min(1,v)),q:q.q||''})}
+function rec(q,v){results.push({t:(q.topic||'').trim(),v:Math.max(0,Math.min(1,v)),q:q.q||'',full:q})}
 function live(){const el=$('#qlive');if(!el)return;el.hidden=!answered;const pc=answered?Math.round(score/answered*100):0;el.innerHTML=`أجبت عن <b>${answered}</b> من <b>${qn}</b> · نسبتك الآن <b class='${pc>=70?'gt':pc>=50?'':'rt'}'>${pc}%</b>`}
 function fin(inc){if(inc!==0)answered++;live();if(!gen&&qn>0&&answered>=qn)report()}
 function rlist(rows,c,empty){return rows.length?rows.map(r=>`<div class='item'><span dir='auto'>${esc(r.k)}</span><span class='pill ${c}'>${r.p}%</span></div>`).join(''):`<div class='mut'>${empty}</div>`}
@@ -985,6 +991,22 @@ function report(){qTimerStop();const s=$('#sc');s.hidden=false;s.scrollIntoView(
  const rows=Object.entries(T).map(([k,v])=>({k,p:Math.round(v.s/v.n*100),n:v.n})),strong=rows.filter(r=>r.p>=70).sort((a,b)=>b.p-a.p),weak=rows.filter(r=>r.p<70).sort((a,b)=>a.p-b.p);
  s.innerHTML=`<div style='text-align:center'><div class='mut'>نسبتك في الاختبار</div><div style='font-size:64px;font-weight:700;line-height:1.15;color:${col}'>${pc}%</div><div style='font-size:20px;font-weight:700;color:${col}'>${lbl}</div><div class='mut'>${tot} من ${qn} سؤال</div>${qTimedOut?"<div class='mut' style='color:#D93036;font-weight:600'>خلص الوقت قبل ما تكمّل</div>":""}<div class='bar'><i style='width:${pc}%;background:${col}'></i></div></div><h3 class='gt'>نقاط قوتك</h3>${rlist(strong,'g','لا توجد مواضيع فوق 70% بعد، واصل المذاكرة.')}<h3 class='rt'>نقاط ضعفك</h3>${rlist(weak,'r','لا نقاط ضعف واضحة. أحسنت!')}<div id='ana' class='mut' style='margin-top:10px'>يحلل المعلم أداءك…</div>`;
  if(!qReported){qReported=true;const a=qScores();a.push({at:Date.now(),n:qn,pc:pc,sec:Math.max(1,Math.round((Date.now()-(qStartAt||Date.now()))/1000)),to:qTimedOut?1:0});store.set(QSC,a.slice(-50));qStatsRender()}
+ const se=window.__subExam;
+ if(se){window.__subExam=null;
+  const wk=rows.filter(r=>r.p<70).sort((a,b)=>a.p-b.p),badQ=results.filter(r=>r.v<0.5);
+  const all=store.get(SXC,{})||{};all[se.sub]={at:Date.now(),pc:pc,n:qn,weak:wk.slice(0,4).map(r=>r.k)};
+  store.set(SXC,all);sxLastRender();
+  const bx=document.createElement('div');bx.style.marginTop='14px';bx.style.paddingTop='12px';bx.style.borderTop='1px solid var(--line)';
+  bx.innerHTML='<h3>امتحان '+esc(se.sub)+' الشامل</h3>'+
+   '<div class="mut">'+(wk.length?'أضعف مواضيع عندك: '+wk.slice(0,4).map(r=>esc(r.k)+' '+nAr(r.p)+'٪').join(' · '):'مفيش موضوع تحت ٧٠٪ — المنهج ماشي تمام.')+'</div>'+
+   '<div class="mut">'+qWord(qn)+' · نسبتك '+nAr(pc)+'٪ — والنتيجة محفوظة في كارت المادة.</div>'+
+   (badQ.length?'<div class="row"><button class="ghost sm" id="sxCards">ضيف '+qWord(badQ.length)+' غلط للبطاقات</button></div>':'');
+  s.appendChild(bx);
+  const b2=document.getElementById('sxCards');
+  if(b2)b2.onclick=()=>{const d=store.get('cards',[])||[];let n2=0;
+   badQ.forEach(r=>{const f=r.full||{},back=f.type==='mcq'&&f.options?String(f.options[f.answer]||''):f.type==='tf'?((f.answer===true||/^(true|صح)/i.test(String(f.answer)))?'صح':'خطأ'):String(f.model||'');
+    if(!r.q)return;d.push({front:r.q,back:back,sub:se.sub,due:Date.now(),ivl:0,ef:2.5,reps:0});n2++});
+   store.set('cards',d);toast('اتضافت '+nAr(n2)+' بطاقة للمراجعة');b2.disabled=true;b2.textContent='اتضافت ✓'}}
  const wrong=results.filter(r=>r.v<0.5).map(r=>r.q.slice(0,70)).slice(0,8);
  ai(`أنت معلم خبير. نتيجة طالب في اختبار حسب الموضوع: ${rows.map(r=>`${r.k}: ${r.p}% (${r.n} أسئلة)`).join('، ')}. النتيجة الكلية ${pc}%.${wrong.length?' من الأسئلة التي أخطأ فيها: '+wrong.join(' | '):''} حلل أداءه بإيجاز وبالعربية وبشكل محدد وليس عامًّا. أعد JSON فقط: {"strengths":["نقطة قوة"],"weaknesses":["نقطة ضعف"],"advice":["نصيحة عملية للمذاكرة"]}`)
   .then(r=>{const l=(a,c)=>(a||[]).map(x=>`<li dir='auto' class='${c}'>${esc(x)}</li>`).join('');$('#ana').className='';$('#ana').innerHTML=`<h3>تحليل المعلم</h3><div class='mut'>نقاط القوة</div><ul>${l(r.strengths,'gt')}</ul><div class='mut'>نقاط الضعف</div><ul>${l(r.weaknesses,'rt')}</ul><div class='mut'>ماذا تفعل الآن</div><ul>${l(r.advice,'')}</ul>`})
@@ -997,6 +1019,8 @@ function addQ(q){curQs.push(q);const i=++qn,c=document.createElement('div');c.cl
   k.onclick=async()=>{const a=c.querySelector('textarea').value.trim();if(!a)return;k.disabled=true;ex.hidden=false;ex.textContent='جارٍ التصحيح…';
    try{const g=await ai(`صحّح إجابة الطالب. السؤال: ${q.q}\nالإجابة النموذجية: ${q.model}\nإجابة الطالب: ${a}\nأعد JSON فقط: {"score":0-10,"feedback":"تقييم وشرح موجز بنفس لغة السؤال"}`);const sc=+g.score||0;score+=sc/10;rec(q,sc/10);ex.classList.add(sc>=7?'okx':sc>=4?'midx':'badx');ex.textContent=g.score+'/10 — '+g.feedback+' | النموذج: '+q.model;fin()}catch(e){ex.textContent=errMsg(e);k.disabled=false}}}
  $('#qlist').appendChild(c)}
+$('#sxGo').onclick=()=>{startSubExam()};
+$('#sxSub').onchange=sxLastRender;
 $('#qg').onclick=async()=>{const txt=$('#qs').value.trim();if(txt.length<80)return $('#qst').textContent='أضف نصًا أطول ليتمكن المعلم من الاختبار.';
  const N=+$('#qn').value,ty=$('#qt').value,per=10,B=Math.ceil(N/per),L=Math.min(txt.length,60000),split=L>=6000,prev=[];
  const T={mcq:'جميعها اختيار من متعدد بأربعة خيارات',essay:'جميعها مقالية',tf:'جميعها صح أو خطأ',mixed:'مزيج من الاختيار من متعدد والمقالي',all:'مزيج متوازن من الاختيار من متعدد وصح أو خطأ ومقالي'}[ty];
@@ -1008,6 +1032,58 @@ $('#qg').onclick=async()=>{const txt=$('#qs').value.trim();if(txt.length<80)retu
   $('#qst').textContent=(qn<N?`تم إنشاء ${qn} سؤال من ${N}`:`تم إنشاء ${qn} سؤال`)}catch(e){$('#qst').textContent=(qn?`توقف عند ${qn} سؤال: `:'')+errMsg(e)}
  gen=false;$('#qg').disabled=false;if(qn)libSave('quiz','',{questions:curQs.slice()});fin(0)};
 
+/* ---------- امتحان شامل في مادة: من كل اللي محفوظ فيها ---------- */
+const SXC='subExam';
+function subMatch(name,sub){const a=normAr(name||''),b=normAr(sub||'');return !!b&&a.indexOf(b)>=0}
+async function subPack(sub){
+ const ds=((await LIB.all('docs'))||[]).filter(d=>d.text&&String(d.text).trim()&&subMatch(d.name,sub));
+ const its=((await LIB.all('items'))||[]).filter(x=>x.type==='quiz'&&subMatch(x.name,sub));
+ const qs=[];its.forEach(x=>((x.data&&x.data.questions)||[]).forEach(q=>{if(q&&q.q)qs.push(q)}));
+ const cards=(store.get('cards',[])||[]).filter(c=>subMatch(c.sub||'',sub));
+ return {ds:ds,qs:qs,cards:cards}}
+function sxLastRender(){
+ const el=$('#sxLast');if(!el)return;
+ const sub=$('#sxSub')?$('#sxSub').value:'',all=store.get(SXC,{})||{},r=sub?all[sub]:null;
+ if(!r){el.innerHTML='';return}
+ const w=(r.weak||[]);
+ el.innerHTML='<div class="mut" style="margin-top:6px">آخر امتحان شامل: <b>'+nAr(r.pc)+'٪</b> · '+qWord(r.n)+
+  (w.length?' · أضعف: '+w.map(esc).join('، '):'')+'</div>'}
+function sxSubRender(){
+ const sel=$('#sxSub');if(!sel)return;
+ const cur=sel.value;
+ sel.innerHTML=subs.length?subs.map(s=>'<option value="'+esc(s.n)+'">'+esc(s.n)+'</option>').join(''):'<option value="">أضف مادة الأول</option>';
+ if(cur&&subs.some(s=>s.n===cur))sel.value=cur;
+ sxLastRender()}
+async function startSubExam(){
+ const sub=$('#sxSub').value,st=$('#sxSt'),N=+$('#sxN').value||15;
+ if(!sub)return st.textContent='أضف مادة الأول من تبويب الجدول.';
+ st.textContent='بجمع اللي محفوظ في '+sub+'…';
+ let pack={ds:[],qs:[],cards:[]};
+ try{pack=await subPack(sub)}catch(e){}
+ const txt=pack.ds.map(d=>'['+d.name+']\n'+d.text).join('\n\n');
+ const list=[];let gen=0;
+ if(txt.trim().length>=80&&navigator.onLine&&store.get('apiK','')){
+  const B=Math.max(1,Math.ceil(N/10));
+  for(let b=0;b<B;b++){
+   const n=Math.min(10,N-b*10);
+   st.textContent='بجهّز أسئلة من ملفات '+sub+'… '+nAr(gen)+' من '+nAr(N);
+   const part=txt.slice(Math.floor(b*txt.length/B),Math.floor((b+1)*txt.length/B)).slice(0,12000);
+   try{
+    const r=await ai('أنت معلم خبير في مادة '+sub+'. أنشئ '+n+' أسئلة تغطي المنهج كله من النص التالي، بنفس لغة النص، مزيج من اختيار من متعدد وصح أو خطأ. أضف لكل سؤال حقل topic باسم الموضوع أو المفهوم (كلمتين إلى أربع). أعد JSON فقط: {"questions":[{"type":"mcq","topic":"","q":"","options":["","","",""],"answer":0,"explain":""},{"type":"tf","topic":"","q":"عبارة تحتمل الصواب أو الخطأ","answer":true,"explain":""}]}\nالنص:\n'+part);
+    (r.questions||[]).slice(0,n).forEach(q=>{list.push(q);gen++});
+   }catch(e){st.textContent='اتولّد '+nAr(gen)+' سؤال، والباقي من المحفوظ: '+errMsg(e);break}
+  }
+ }
+ pack.qs.forEach(q=>list.push(q));
+ const seen={},use=[];
+ list.forEach(q=>{const k=normAr(q.q||'');if(!k||seen[k])return;seen[k]=1;use.push(q)});
+ if(!use.length){
+  st.textContent=txt.trim()?'مقدرتش أولّد أسئلة دلوقتي (محتاج نت ومفتاح Gemini). ارفع أسئلة محفوظة للمادة دي، أو اعمل اختبار من نصها الأول.'
+   :'مفيش حاجة محفوظة للمادة دي. ارفع ملفات '+sub+' في «محفوظاتي» أو اعمل اختبار من نصها الأول، وبعدها الامتحان الشامل هيجيب منهم.';
+  return}
+ const pick2=use.slice(0,N);
+ st.textContent='الامتحان جاهز: '+qWord(pick2.length)+(gen?' ('+nAr(gen)+' من ملفاتك)':'')+(pack.qs.length?' + من اختباراتك المحفوظة':'');
+ openQuiz(pick2);window.__subExam={sub:sub}}
 /* ---------- الملخص والخريطة ---------- */
 function mapSvg(m){const C=['#C4B5FD','#67E8F9','#F9A8D4','#FCD34D','#86EFAC','#A5B4FC'],cut=s=>esc(s.length>20?s.slice(0,19)+'…':s),n=m.b.length;
  let s='<svg viewBox="0 0 700 700" width="700" height="700" text-anchor="middle" font-size="13">';
@@ -2131,7 +2207,7 @@ async function libList(){
   const it=(await LIB.all('items')).filter(x=>(!t||x.type===t)&&(!q||(x.name||'').toLowerCase().includes(q))).sort((a,b)=>b.created-a.created);
   $('#lb_l').innerHTML=it.map(x=>`<div class="item" data-id="${esc(x.id)}"><span dir="auto"><b>${esc(x.name||'—')}</b> <span class="pill">${LIBT[x.type]||''}</span><br><span class="mut">${lbDate(x.created)}</span></span><span><button class="ghost sm lo">افتح</button> <button class="ghost sm ld">حذف</button></span></div>`).join('')||`<div class="mut">لا توجد نتائج محفوظة بعد.</div>`}}
 function libRefresh(){libPickers();libList()}
-function openQuiz(qs){go('quiz');score=0;answered=0;qn=0;results=[];curQs=[];gen=true;
+function openQuiz(qs){go('quiz');score=0;answered=0;qn=0;results=[];curQs=[];gen=true;window.__subExam=null;
  $('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";qs.forEach(addQ);gen=false;fin(0);qTimedOut=false;qReported=false;qStartAt=Date.now();qTimerStart()}
 async function libOpen(id){
  const it=(await LIB.all('items')).find(x=>x.id===id);if(!it)return;
