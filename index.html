@@ -167,6 +167,17 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 
 /* ---- الختمة والتفسير والبطاقات ---- */
 #qBody .taf{font-family:inherit;font-size:15px;line-height:1.95;color:#b9c0d4;background:rgba(255,255,255,.03);border-inline-start:3px solid rgba(242,177,52,.5);border-radius:8px;padding:8px 12px;margin:6px 2px 14px;text-align:right;direction:rtl}
+#qBody .taf.tafprev{border-inline-start-style:dashed;border-inline-start-color:rgba(242,177,52,.25);background:rgba(255,255,255,.015)}
+#qBody .taf .tafnote{font-size:12.5px;color:#F2B134;margin-bottom:4px;font-family:inherit}
+#qMarksCard .qm{cursor:pointer}
+#qMarksCard .qm .x{color:#9AA4C0;font-size:18px;padding:0 10px;background:none;border:none;cursor:pointer}
+#qList .qh{cursor:pointer}
+#qList .qhl{color:#F2B134;font-weight:700}
+.qsheet{position:fixed;inset:0;background:rgba(6,8,16,.72);z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.qsheet-in{background:#141A2B;border:1px solid #26304D;border-radius:18px 18px 0 0;width:100%;max-width:620px;padding:16px 16px 22px}
+.qsheet-h{color:#9AA4C0;font-size:13px;margin-bottom:8px}
+.qsheet-t{font-family:Amiri,serif;font-size:20px;line-height:2;color:#E7EAF3;max-height:30vh;overflow:auto;margin-bottom:12px}
+.qflash{background:rgba(242,177,52,.22)!important;border-radius:6px}
 #khatCard .row button,#khatHome .row button{font-size:13px}
 #qTaf.on{background:var(--acc);color:#111;border-color:var(--acc)}
 #cList .item{align-items:flex-start}
@@ -247,12 +258,13 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <h2>المصحف</h2>
   <div id="qIdx">
     <div class="card">
-      <div class="row"><input id="qSrch" dir="auto" placeholder="ابحث باسم السورة أو رقمها"><button class="ghost sm fit" id="qCont">متابعة القراءة</button></div>
+      <div class="row"><input id="qSrch" dir="auto" placeholder="ابحث باسم السورة، رقمها، أو كلمة في الآيات"><button class="ghost sm fit" id="qCont">متابعة القراءة</button></div>
       <div class="mut" id="qHint">١١٤ سورة كاملة، تعمل بدون إنترنت.</div>
     </div>
     <div class="card" id="khatCard"></div>
+    <div class="card" id="qMarksCard"></div>
     <div id="qList"></div>
-    <div class="mut" style="text-align:center;margin:16px 0 4px">النص القرآني من مشروع تنزيل — tanzil.net</div>
+    <div class="mut" style="text-align:center;margin:16px 0 4px">النص القرآني من مشروع تنزيل — tanzil.net · التفسير: تفسير الجلالين</div>
   </div>
   <div id="qRead" hidden>
     <div class="card" style="padding:10px 12px">
@@ -1383,36 +1395,119 @@ const qar=n=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[+d]);
 let qCur=0;
 function qHintRender(){const p=store.get('qPos',null),el=$('#qHint');if(!el)return;
  el.textContent=p?('آخر قراءة: سورة '+QURAN[p.s-1][0]+' — الآية '+qar(p.a)):'١١٤ سورة كاملة، تعمل بدون إنترنت.';}
-function qListRender(){const v=($('#qSrch').value||'').trim(),num=/^[0-9]+$/.test(v)?+v:0,mk=qMark();
- const cb=$('#qCont');if(cb)cb.textContent=mk?'روح للعلامة':'متابعة القراءة';
+
+/* ---- العلامات: أكتر من علامة واحدة ---- */
+function qMarks(){try{
+  let m=store.get('qMarks',null);
+  if(!Array.isArray(m)){const old=store.get('qMark',null);m=old?[old]:[];store.set('qMarks',m);store.set('qMark',null);}
+  return m.filter(x=>x&&x.s>=1&&x.s<=114&&x.a>=1&&x.a<=QURAN[x.s-1][2].length);
+ }catch(e){return []}}
+function qMarksSave(m){store.set('qMarks',m)}
+function qMarkHas(s,a){return qMarks().some(x=>x.s===s&&x.a===a)}
+function qMarkToggle(s,a){
+  const m=qMarks(),i=m.findIndex(x=>x.s===s&&x.a===a);
+  if(i>=0){m.splice(i,1);qMarksSave(m);toast('اتشالت العلامة');}
+  else{m.push({s:s,a:a,t:Date.now()});qMarksSave(m);toast('علامة على سورة '+QURAN[s-1][0]+' — الآية '+qar(a)+' · عندك '+qar(m.length));}
+  qMarkPaint();qMarkLabel();qMarksRender();qHintRender();qListRender();}
+function qMarksRender(){const el=$('#qMarksCard');if(!el)return;const m=qMarks();
+  if(!m.length){el.innerHTML='<h3>العلامات</h3><div class="mut">مفيش علامات. دوس على رقم أي آية في المصحف عشان تحطّ عليها علامة، وتقدر تحط قد ما تحب.</div>';return}
+  el.innerHTML='<h3>العلامات ('+qar(m.length)+')</h3>'+m.map((x,i)=>
+    '<div class="item qm" data-i="'+i+'"><span><span class="pill">'+qar(x.s)+'</span> <b style="font-family:Amiri,serif;font-size:18px">'+esc(QURAN[x.s-1][0])+'</b> <span class="mut">آية '+qar(x.a)+'</span></span><button class="x" data-x="'+i+'" aria-label="شيل">×</button></div>').join('');
+  el.querySelectorAll('.qm').forEach(e=>{e.onclick=ev=>{if(ev.target.dataset.x!==undefined)return;const x=m[+e.dataset.i];qOpen(x.s,x.a)}});
+  el.querySelectorAll('[data-x]').forEach(b=>{b.onclick=ev=>{ev.stopPropagation();const i=+b.dataset.x;const mm=qMarks();mm.splice(i,1);qMarksSave(mm);qMarksRender();qMarkPaint();qMarkLabel();qHintRender();qListRender();toast('اتشالت العلامة')}});}
+
+/* ---- بحث في نص القرآن ---- */
+function qNorm(t){return String(t).replace(/\u0648\u0670/g,'ا').replace(/\u0649\u0670/g,'ا')
+  .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,'')
+  .replace(/[\u0622\u0623\u0625\u0671\u0621]/g,'ا').replace(/\u0649/g,'ي').replace(/\u0629/g,'ه')
+  .replace(/[^\u0621-\u064A0-9\s]/g,' ').replace(/\s+/g,' ').trim()}
+let qW=null;
+function qWordIndex(){if(qW)return qW;const out=[];
+  for(let s=0;s<114;s++){const v=QURAN[s][2];for(let i=0;i<v.length;i++){const w=v[i].split(/\s+/);out.push({s:s+1,a:i+1,w:w,n:w.map(qNorm)})}}
+  qW=out;return out}
+/* أول مكان في الآية يطابق كل كلمات البحث، وكمان الكلمات اللي حواليها للسنيبت */
+function qFind(nw,qw){
+  const lim=Math.min(qw.length,8);
+  for(let i=0;i<nw.length;i++){
+    let k=0;while(k<lim&&i+k<nw.length&&nw[i+k].indexOf(qw[k])>=0)k++;
+    if(k===lim)return {from:Math.max(0,i-4),to:Math.min(nw.length,i+lim+8),hi0:i,hi1:i+lim};
+  }
+  return null}
+function qSearchText(q){
+  const nq=qNorm(q),qw=nq.split(' ').filter(Boolean);
+  if(!qw.length||nq.length<2)return[];
+  const out=[],all=qWordIndex();
+  for(let k=0;k<all.length;k++){const e=all[k];const h=qFind(e.n,qw);if(!h)continue;
+    out.push({s:e.s,a:e.a,w:e.w,h:h});
+    if(out.length>=200)break;}
+  return out}
+function qHitHtml(h){
+  const parts=[];
+  for(let i=h.h.from;i<h.h.to;i++){
+    const w=esc(h.w[i]);
+    parts.push(i>=h.h.hi0&&i<h.h.hi1?'<span class="qhl">'+w+'</span>':w);
+  }
+  return (h.h.from>0?'… ':'')+parts.join(' ')+(h.h.to<h.w.length?' …':'')}
+
+function qListRender(){const v=($('#qSrch').value||'').trim(),num=/^[0-9]+$/.test(v)?+v:0,mk=qMarks();
+ const cb=$('#qCont');if(cb)cb.textContent=mk.length?'روح لآخر علامة':'متابعة القراءة';
  const rows=QURAN.map((s,i)=>({i:i,s:s})).filter(o=>!v||(num?o.i===num-1:o.s[0].indexOf(v)>=0)||String(o.i+1)===v);
- $('#qList').innerHTML=rows.map(o=>'<div class="item qs" data-i="'+(o.i+1)+'"><span><span class="pill">'+qar(o.i+1)+'</span> <b style="font-family:Amiri,serif;font-size:19px">'+esc(o.s[0])+'</b></span><span class="mut">'+(mk&&mk.s===o.i+1?'<span style="color:#E0A11E;vertical-align:-2px;display:inline-block;margin:0 4px">'+QMK_SVG+'</span>':'')+esc(o.s[1])+' · '+qar(o.s[2].length)+' آية</span></div>').join('')||'<div class="mut">لا نتيجة</div>';
- $('#qList').querySelectorAll('.qs').forEach(e=>{e.onclick=()=>qOpen(+e.dataset.i,0)});}
+ const hits=v.length>=2?qSearchText(v):[];
+ const sHtml=rows.map(o=>'<div class="item qs" data-i="'+(o.i+1)+'"><span><span class="pill">'+qar(o.i+1)+'</span> <b style="font-family:Amiri,serif;font-size:19px">'+esc(o.s[0])+'</b></span><span class="mut">'+(mk.some(x=>x.s===o.i+1)?'<span style="color:#E0A11E;vertical-align:-2px;display:inline-block;margin:0 4px">'+QMK_SVG+'</span>':'')+esc(o.s[1])+' · '+qar(o.s[2].length)+' آية</span></div>').join('');
+ let out=sHtml;
+ if(hits.length){out+='<div class="mut" style="margin:12px 4px 4px">في الآيات ('+qar(hits.length)+(hits.length>=200?'+':'')+')'+(hits.length>60?' · أول '+qar(60):'')+':</div>';
+   out+=hits.slice(0,60).map(h=>'<div class="item qs qh" data-s="'+h.s+'" data-a="'+h.a+'"><span><span class="pill">'+qar(h.s)+'</span> <b style="font-family:Amiri,serif;font-size:17px">'+esc(QURAN[h.s-1][0])+'</b> <span class="mut">آية '+qar(h.a)+'</span></span><div class="mut" style="margin-top:4px;font-family:Amiri,serif;font-size:15px">'+qHitHtml(h)+'</div></div>').join('');}
+ if(!out)out='<div class="mut">لا نتيجة</div>';
+ $('#qList').innerHTML=out;
+ $('#qList').querySelectorAll('.qs').forEach(e=>{e.onclick=()=>{const s=+e.dataset.s;if(s)qOpen(s,+e.dataset.a||1);else qOpen(+e.dataset.i,0)}});}
 const QMK_SVG='<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>';
-function qMark(){try{return store.get('qMark',null)}catch(e){return null}}
-function qMarkLabel(){const el=$('#qMk');if(!el)return;const m=qMark();
- el.innerHTML=m?('علامتك: سورة <b>'+esc(QURAN[m.s-1][0])+'</b> — الآية '+qar(m.a)+' · اضغط رقم الآية عشان تشيلها'):'اضغط رقم الآية عشان تحطّ عليها علامة وترجع لها بعدين.';}
-function qMarkPaint(){const m=qMark();
+function qMarkPaint(){const cur=qMarks().filter(x=>x.s===qCur).map(x=>x.a);
  $('#qBody').querySelectorAll('.qay').forEach(sp=>{sp.classList.remove('qmk');const b=sp.querySelector('.qmkb');if(b)b.remove()});
- if(!m||m.s!==qCur)return;
- const el=document.getElementById('qa'+m.a);if(!el)return;
- el.classList.add('qmk');
- const bd=document.createElement('span');bd.className='qmkb';bd.innerHTML=QMK_SVG;
- const num=el.querySelector('.qnum');if(num)el.insertBefore(bd,num);else el.appendChild(bd);}
-function qMarkToggle(a){const m=qMark();
- if(m&&m.s===qCur&&m.a===a){store.set('qMark',null);toast('تم إزالة العلامة');}
- else{store.set('qMark',{s:qCur,a:a,t:Date.now()});toast('العلامة على سورة '+QURAN[qCur-1][0]+' — الآية '+qar(a));}
- qMarkPaint();qMarkLabel();qHintRender();qListRender();}
+ cur.forEach(a=>{const el=document.getElementById('qa'+a);if(!el)return;
+   el.classList.add('qmk');
+   const bd=document.createElement('span');bd.className='qmkb';bd.innerHTML=QMK_SVG;
+   const num=el.querySelector('.qnum');if(num)el.insertBefore(bd,num);else el.appendChild(bd);});}
+function qMarkLabel(){const el=$('#qMk');if(!el)return;const m=qMarks();
+ el.innerHTML=m.length?('عندك <b>'+qar(m.length)+'</b> علامة · دوس على رقم أي آية عشان تحط أو تشيل علامة'):'دوس على رقم الآية عشان تحطّ عليها علامة وترجع لها بعدين.';}
+function qAyahRef(s,a){return 'سورة '+QURAN[s-1][0]+' — الآية '+qar(a)}
+function qCopyText(t){
+  try{const an=window.RafiqAndroid;if(an&&an.copyText&&an.copyText(t)==='ok')return true}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
+    ta.style.position='fixed';ta.style.top='-1000px';document.body.appendChild(ta);ta.select();
+    const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}}
+function qShareText(t){
+  try{const an=window.RafiqAndroid;if(an&&an.shareText&&an.shareText(t)==='ok')return true}catch(e){}
+  try{if(navigator.share){navigator.share({text:t});return true}}catch(e){}
+  return false}
+function qSheetOpen(s,a){
+  let box=$('#qSheet');
+  if(!box){box=document.createElement('div');box.id='qSheet';box.className='qsheet';
+    box.innerHTML='<div class="qsheet-in"><div class="qsheet-h" id="qsH"></div><div class="qsheet-t" id="qsT" dir="auto"></div>'+
+      '<div class="row" style="gap:8px"><button class="sm fit" id="qsCopy">نسخ</button><button class="ghost sm fit" id="qsShare">مشاركة</button><button class="ghost sm fit" id="qsMark">علامة</button></div>'+
+      '<div class="row" style="margin-top:8px"><button class="ghost sm fit" id="qsClose">إغلاق</button></div></div>';
+    document.body.appendChild(box);}
+  const txt='﴿'+QURAN[s-1][2][a-1]+'﴾\n'+qAyahRef(s,a);
+  $('#qsH').textContent=qAyahRef(s,a);
+  $('#qsT').textContent='﴿'+QURAN[s-1][2][a-1]+'﴾';
+  $('#qsMark').textContent=qMarkHas(s,a)?'شيل العلامة':'حط علامة';
+  $('#qsCopy').onclick=()=>{toast(qCopyText(txt)?'اتنسخت الآية':'مقدرتش أنسخ، جرّب تحددها بإيدك');box.remove()};
+  $('#qsShare').onclick=()=>{if(qShareText(txt))box.remove();else toast(qCopyText(txt)?'اتنسخت — الصقها في أي مكان':'مقدرتش أشارك')};
+  $('#qsMark').onclick=()=>{qMarkToggle(s,a);box.remove()};
+  $('#qsClose').onclick=()=>box.remove();
+  box.onclick=ev=>{if(ev.target===box)box.remove()};
+}
 function qOpen(n,ay){const s=QURAN[n-1];if(!s)return;qCur=n;
- const mk0=qMark();if(!ay&&mk0&&mk0.s===n)ay=mk0.a;
+ const mk0=qMarks().filter(x=>x.s===n).sort((a,b)=>a.a-b.a);if(!ay&&mk0.length)ay=mk0[0].a;
  $('#qIdx').hidden=true;$('#qRead').hidden=false;
  $('#qTitle').textContent='سورة '+s[0];
  $('#qMeta').textContent=s[1]+' · '+qar(s[2].length)+' آية';
  $('#qBody').style.fontSize=store.get('qFsz',22)+'px';
  const bs=(n!==1&&n!==9)?'<div class="qbasm">'+QBASM+'</div>':'';
  $('#qBody').innerHTML=bs+s[2].map((t,i)=>'<span class="qay" id="qa'+(i+1)+'">'+esc(t)+' <span class="qnum">﴿'+qar(i+1)+'﴾</span></span> ').join('');
- $('#qBody').querySelectorAll('.qay').forEach((sp,idx)=>{const num=sp.querySelector('.qnum');if(num)num.onclick=ev=>{ev.stopPropagation();qMarkToggle(idx+1)}});
- qMarkPaint();qMarkLabel();
+ $('#qBody').querySelectorAll('.qay').forEach((sp,idx)=>{
+   const num=sp.querySelector('.qnum');if(num)num.onclick=ev=>{ev.stopPropagation();qMarkToggle(qCur,idx+1)};
+   sp.onclick=()=>qSheetOpen(qCur,idx+1);});
+ qMarkPaint();qMarkLabel();qMarksRender();
  store.set('qPos',{s:n,a:ay||1,t:Date.now()});qHintRender();
  scrollTo(0,0);
  if(ay&&ay>1)setTimeout(()=>{const el=document.getElementById('qa'+ay);if(el)el.scrollIntoView({block:'center'})},60);}
@@ -1422,13 +1517,16 @@ addEventListener('scroll',()=>{if($('#qRead').hidden||!qCur)return;if(Date.now()
  for(let i=0;i<sp.length;i++){if(sp[i].getBoundingClientRect().top<=110)cur=i+1;else break}
  if(cur)store.set('qPos',{s:qCur,a:cur,t:Date.now()});qHintRender();},{passive:true});
 $('#qSrch').oninput=qListRender;
-$('#qBack').onclick=()=>{$('#qRead').hidden=true;$('#qIdx').hidden=false;qCur=0;qHintRender();qListRender();scrollTo(0,0)};
+$('#qSrch').onfocus=()=>{try{qWordIndex()}catch(e){}};
+$('#qBack').onclick=()=>{$('#qRead').hidden=true;$('#qIdx').hidden=false;qCur=0;qHintRender();qListRender();qMarksRender();scrollTo(0,0)};
 $('#qPrev').onclick=()=>{if(qCur>1)qOpen(qCur-1,0)};
 $('#qNext').onclick=()=>{if(qCur<114)qOpen(qCur+1,0)};
 $('#qPlus').onclick=()=>{const f=Math.min(34,store.get('qFsz',22)+2);store.set('qFsz',f);$('#qBody').style.fontSize=f+'px'};
 $('#qMinus').onclick=()=>{const f=Math.max(16,store.get('qFsz',22)-2);store.set('qFsz',f);$('#qBody').style.fontSize=f+'px'};
-$('#qCont').onclick=()=>{const m=qMark(),p=store.get('qPos',null);if(m)return qOpen(m.s,m.a);qOpen(p?p.s:1,p?p.a:1)};
-document.querySelector('nav button[data-t=quran]').addEventListener('click',()=>{qHintRender();qListRender()});
+$('#qCont').onclick=()=>{const m=qMarks().sort((a,b)=>(b.t||0)-(a.t||0)),p=store.get('qPos',null);
+ if(m.length)return qOpen(m[0].s,m[0].a);qOpen(p?p.s:1,p?p.a:1)};
+document.querySelector('nav button[data-t=quran]').addEventListener('click',()=>{qHintRender();qListRender();qMarksRender()});
+qListRender();qHintRender();qMarkLabel();qMarksRender();
 qListRender();qHintRender();qMarkLabel();
 
 
@@ -3984,9 +4082,33 @@ self.onmessage = function(ev){
     body.querySelectorAll('.taf').forEach(e=>e.remove());
     if(!store.get('qTaf',false))return;
     const S=TAF[qCur]||{};
+    const shown={};
     body.querySelectorAll('.qay').forEach((sp,i)=>{
-      const t=S[String(i+1)]; if(!t)return;
-      const d=document.createElement('div'); d.className='taf'; d.dir='auto'; d.textContent=t;
+      const a=i+1,t=S[String(a)];
+      if(t){const d=document.createElement('div'); d.className='taf'; d.dir='auto'; d.textContent=t; sp.insertAdjacentElement('afterend',d); return}
+      /* الآية اللي مالها تفسير خاص في الجلالين: نعرض تفسير أقرب آية قبلها مع توضيح */
+      let p=0; for(let k=a-1;k>=1;k--){if(S[String(k)]){p=k;break}}
+      const d=document.createElement('div'); d.className='taf tafprev'; d.dir='auto';
+      if(!p){
+        const n0=document.createElement('div'); n0.className='tafnote';
+        n0.textContent='الآية '+qar(a)+' مالهاش تفسير في الجلالين.';
+        d.appendChild(n0); sp.insertAdjacentElement('afterend',d); return;
+      }
+      const n=document.createElement('div'); n.className='tafnote';
+      if(shown[p]){
+        n.textContent='الآية '+qar(a)+' مالهاش تفسير لوحدها في الجلالين — تفسيرها زي الآية '+qar(p)+' فوق.';
+        d.appendChild(n);
+      }else{
+        shown[p]=1;
+        n.textContent='الآية '+qar(a)+' مالهاش تفسير لوحدها في الجلالين — ده تفسير الآية '+qar(p)+' اللي قبلها:';
+        d.appendChild(n);
+        const b=document.createElement('div'); b.textContent=S[String(p)]; d.appendChild(b);
+        const btn=document.createElement('button'); btn.className='ghost sm'; btn.style.marginTop='6px';
+        btn.textContent='افتح الآية '+qar(p);
+        btn.onclick=ev=>{ev.stopPropagation();const el=document.getElementById('qa'+p);
+          if(el){el.scrollIntoView({block:'center'});el.classList.add('qflash');setTimeout(()=>el.classList.remove('qflash'),1600)}};
+        d.appendChild(btn);
+      }
       sp.insertAdjacentElement('afterend',d);
     });
   }
