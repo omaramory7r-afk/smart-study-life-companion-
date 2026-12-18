@@ -177,6 +177,8 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 .qsheet-in{background:#141A2B;border:1px solid #26304D;border-radius:18px 18px 0 0;width:100%;max-width:620px;padding:16px 16px 22px}
 .qsheet-h{color:#9AA4C0;font-size:13px;margin-bottom:8px}
 .qsheet-t{font-family:Amiri,serif;font-size:20px;line-height:2;color:#E7EAF3;max-height:30vh;overflow:auto;margin-bottom:12px}
+.qsrc{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--mut)}
+.qsrc b{color:var(--tx)}
 .qflash{background:rgba(242,177,52,.22)!important;border-radius:6px}
 #lb_l mark,#lb_v mark{background:rgba(242,177,52,.35);color:inherit;border-radius:3px;padding:0 1px}
 #lb_doc .ln{cursor:pointer;border-radius:6px;padding:1px 4px}
@@ -203,6 +205,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card"><div class="mut">الصلاة القادمة</div><div class="big" id="nextP">—</div><div class="mut" id="nextC"></div></div>
   <div class="card" id="streakCard"></div>
   <div id="fcCard"></div>
+  <div id="planDrift"></div>
   <div class="card" id="khatHome"></div>
   <div class="card" id="adhHome"></div>
   <div class="card"><h2>تابع دفاترك</h2><div id="cont"></div></div>
@@ -247,13 +250,13 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 
 <section id="quiz" class="sec">
   <h2>المعلم الذكي</h2>
-  <div class="card"><div class="mut">ارفع ملف PDF أو نصًّا، أو الصق المحتوى.</div>
+  <div class="card"><div class="mut">ارفع ملف PDF أو نصًّا، أو الصق المحتوى. الأسئلة بتتولّد من نص الملفات نفسها، وكل سؤال معاه إجابته ومصدره (اسم الملف والصفحة) وتقدر تفتح الصفحة وتشوف مكان الإجابة.</div>
     <div class="row"><input type="file" id="qf" accept=".pdf,.txt,.md" multiple></div>
     <textarea id="qs" placeholder="نص المحاضرة"></textarea>
     <div class="mut">عدد الأسئلة ونوعها</div><div class="row"><select id="qn"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>35</option><option>40</option><option>45</option></select><select id="qt"><option value="mixed">اختيار من متعدد ومقالي</option><option value="mcq">اختيار من متعدد</option><option value="essay">مقالي</option><option value="tf">صح أو خطأ</option><option value="all">متنوّع (اختيار وصح/خطأ ومقالي)</option></select></div>
     <div class="mut">وقت الاختبار</div>
     <div class="row"><select id="qTime"><option value="0">بدون وقت</option><option value="5">٥ دقايق</option><option value="10" selected>١٠ دقايق</option><option value="15">١٥ دقيقة</option><option value="20">٢٠ دقيقة</option><option value="30">٣٠ دقيقة</option></select><span class="mut fit">العداد بيبدأ مع أول سؤال</span></div>
-    <button id="qg" style="width:100%">أنشئ الاختبار</button><div class="mut" id="qst"></div><div class="row"><select id="lb_selq"></select><button class="fit ghost sm" id="lb_addq">أضف من المحفوظة</button></div></div>
+    <button id="qg" style="width:100%">أنشئ الاختبار</button><div class="mut" id="qst"></div><div class="mut" id="qsrc"></div><div class="row"><select id="lb_selq"></select><button class="fit ghost sm" id="lb_addq">أضف من المحفوظة</button></div></div>
   <div class="card"><h3>امتحان شامل في مادة</h3>
     <div class="mut">بيجمع كل اللي محفوظ في المادة: ملفاتها في محفوظاتي، والاختبارات المحفوظة اللي باسمها، وأي بطاقات متسجّلة عليها — ويعمل منهم امتحان واحد على المنهج كله، وبعدها تقرير بنقاط ضعفك.</div>
     <div class="row"><select id="sxSub" class="fit"></select><select id="sxN" class="fit"><option>10</option><option selected>15</option><option>20</option><option>25</option></select></div>
@@ -436,6 +439,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="mut">حدّد فصول المادة أو وحداتها وعدد صفحات كل واحد. كل جلسة بتاخد جزء، والكارت بيقولك خلّصت كام في المية.</div>
     <div class="row"><input id="spChN" placeholder="الفصل أو الوحدة"><input id="spChP" type="number" inputmode="numeric" placeholder="صفحات" class="fit"><button class="fit" id="spChAdd">أضف</button></div>
     <div id="spChList"></div></div>
+  <div class="card" id="spVol"></div>
   <div class="card" id="spRev"></div>
   <div class="card" id="spSess"></div>
   <div class="card" id="spGrades"></div>
@@ -752,6 +756,33 @@ function fcFor(sub){
   need:rem?Math.ceil(rem/avail):0,
   short:proj==null?null:Math.max(0,Math.ceil(rem-proj))}}
 const fcNum=p=>nAr((Math.round(p*10)/10).toString());
+/* ---------- الجدول بيتظبط لما امتحان يقرب: الأولوية للمادة اللي امتحانها أقرب ---------- */
+function planDriftCheck(){
+ const box=$('#planDrift');if(box)box.innerHTML='';
+ if(!plan.length||!subs.length||!slots.length)return;
+ const near=subs.map(s=>({n:s.n,d:examDays(s.n)})).filter(x=>x.d!=null&&x.d>=0&&x.d<=EXAM_NEAR).sort((a,b)=>a.d-b.d);
+ if(!near.length)return;
+ const top=near[0],ex=examNext(top.n),stamp=ex?ex.at:0,seen=store.get('planDrift',{})||{};
+ if(seen[top.n]===stamp)return;
+ const when=top.d===0?'النهاردة':top.d===1?'بكرة':'بعد '+daysWord(top.d);
+ const ps=store.get('planStart',{})||{},day=ps.day==='tomorrow'?'tomorrow':'today';
+ const done=plan.filter(b=>sessDoneFor(b,occDate(b.d))).length;
+ if(!done){
+  const o=Object.assign({},seen);o[top.n]=stamp;store.set('planDrift',o);
+  genPlan(day);
+  toast('الجدول اتظبط تاني: الأولوية لـ '+top.n+' (امتحانه '+when+')');
+  return;
+ }
+ if(!box)return;
+ box.innerHTML='<div class="card" style="border:1px solid var(--acc)"><h3>امتحان '+esc(top.n)+' قرّب</h3>'+
+  '<div class="mut">امتحانه '+when+' — أظبّط الجدول بحيث الأيام الجاية تبقى ليه؟ مش هلمس الجدول من غير موافقتك لأن فيه جلسات خلّصتها.</div>'+
+  '<div class="row"><button class="sm" id="driftGo">ظبّط الجدول على الامتحان</button></div></div>';
+ const b=$('#driftGo');
+ if(b)b.onclick=()=>{
+  const o=Object.assign({},seen);o[top.n]=stamp;store.set('planDrift',o);
+  genPlan(day);box.innerHTML='';toast('الجدول اتظبط — الأولوية لـ '+top.n+' لحد امتحانه');
+ };
+}
 function forecastRender(){
  const el=$('#fcCard');if(!el)return;
  const rows=subs.map(s=>fcFor(s.n)).filter(Boolean).sort((a,b)=>a.d-b.d);
@@ -1059,11 +1090,130 @@ function pdfWorkerUrl(){
  try{pdfjsLib.GlobalWorkerOptions.workerSrc=window.__pdfwUrl}catch(e){}
  return window.__pdfwUrl;
 }
+/* ---------- أسئلة موثّقة من نص ملفات الطالب: كل سؤال بإجابته ومصدره ---------- */
+let qDocs=[],qDocMap={};
+const QTY={mcq:'اختيار من متعدد بأربعة خيارات',essay:'مقالي',tf:'صح أو خطأ',mixed:'مزيج من الاختيار من متعدد والمقالي',all:'متنوّع: اختيار من متعدد أو صح/خطأ أو مقالي'};
+/* تطبيع للمقارنة: أشكال الحروف المتصلة (NFKC) والحركات والتطويل والأرقام العربية، فما يفرقش الاقتباس عن نص الملف */
+function gFold(t){let s=String(t==null?'':t);try{s=s.normalize('NFKC')}catch(e){}
+ return s.replace(/[\u0610-\u061A\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g,'')
+  .replace(/[\u0622\u0623\u0625\u0671\u0621]/g,'ا').replace(/\u0649/g,'ي').replace(/\u0629/g,'ه')
+  .replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-1776))
+  .replace(/[^\u0621-\u064A0-9A-Za-z]+/g,' ').replace(/^\s+|\s+$/g,'').toLowerCase()}
+/* الاقتباس مقبول بس لو موجود حرفيًا في نص الصفحة، وفيه ٣ كلمات و١٨ حرفًا على الأقل بعد التطبيع */
+function gHas(hay,quote){const h=gFold(hay),q=gFold(quote);
+ if(q.length<18)return false;
+ if(q.split(' ').filter(Boolean).length<3)return false;
+ return h.indexOf(q)>=0}
+/* قص النص عند آخر جملة كاملة بدل ما يقطع في نص الكلمة */
+function cutAt(t,n){t=String(t==null?'':t);if(t.length<=n)return t;
+ const head=t.slice(0,n),m=head.match(/[\s\S]*[.!?؟…。\n]/);
+ if(m&&m[0].trim().length>=Math.floor(n*0.5))return m[0];
+ const sp=head.lastIndexOf(' ');return head.slice(0,sp>=Math.floor(n*0.5)?sp:n)}
+function qSrcNote(){const el=$('#qsrc');if(!el)return;
+ el.innerHTML=qDocs.length
+  ?'<b>'+nAr(qDocs.length)+' ملف محمّل</b>: '+qDocs.map(d=>esc(d.name)+(d.pages?' ('+nAr(d.pages.length)+' صفحة)':'')).join(' · ')+' — الأسئلة بتتولّد من نص الملفات دي، وكل سؤال معاه مصدره (ملف وصفحة).'
+  :'مفيش ملفات محمّلة — الأسئلة هتتولّد من النص اللي في الخانة، وكل سؤال معاه مصدره.'}
+/* تقسيم الملفات لصفحات، والصفحة الطويلة لأجزاء تنتهي عند جملة */
+function qChunks(srcs){
+ const out=[];
+ (srcs||[]).forEach(d=>{
+  const ps=(d.pages&&d.pages.length)?d.pages:[String(d.text||'')];
+  ps.forEach((t,i)=>{
+   const full=String(t||'').replace(/\s+/g,' ').trim();if(full.length<80)return;
+   let s=full;
+   while(s.length>=80){
+    const part=cutAt(s,1500);
+    out.push({doc:d.name,page:(d.pages&&d.pages.length)?i+1:0,text:part,pageText:full});
+    if(part.length>=s.length)break;
+    s=s.slice(part.length).trim();
+   }
+  });
+ });
+ return out}
+/* توزيع الأسئلة على الصفحات بالتساوي، فالمنهج كله يتغطى */
+function qPlan(chunks,n){const out=[];for(let i=0;i<n;i++){const k=chunks.length<=n?i%chunks.length:Math.floor(i*chunks.length/n);out.push(chunks[k])}return out}
+function qPrompt(ch,ty,sub,prev){
+ return 'أنت معلم خبير'+(sub?' في مادة '+sub:'')+'. من المقتطف التالي فقط — وهو من ملف «'+ch.doc+'»'+(ch.page?' صفحة '+ch.page:'')+' — اكتب سؤالًا واحدًا ('+(QTY[ty]||QTY.mixed)+') يقيس فهم معلومة موجودة في المقتطف نفسه. ممنوع أي معلومة من خارج المقتطف، وممنوع سؤال عن رقم صفحة أو اسم ملف. اكتب السؤال بنفس لغة المقتطف.'
+ +' في حقل src.quote انقل جملة كاملة من المقتطف حرفيًا كما هي (٦ كلمات فأكثر) وهي الجملة اللي منها الإجابة، بنفس كلمات المقتطف بالظبط. لو المقتطف مفيهوش معلومة كافية لسؤال واحد، أعد {"questions":[]}.'
+ +' أعد JSON فقط: {"questions":[{"type":"mcq","topic":"","q":"","options":["","","",""],"answer":0,"explain":"","src":{"quote":"الجملة المنقولة حرفيًا"}},{"type":"tf","topic":"","q":"عبارة تحتمل الصواب أو الخطأ","answer":true,"explain":"","src":{"quote":"..."}},{"type":"essay","topic":"","q":"","model":"إجابة نموذجية موجزة","src":{"quote":"..."}}]}'
+ +((prev&&prev.length)?'\nممنوع تكرار هذه الأسئلة: '+prev.slice(-20).map(x=>String(x).slice(0,60)).join(' | '):'')
+ +'\nالمقتطف:\n'+ch.text}
+/* السؤال يتقبل بس لو اقتباسه موجود في نص الصفحة اللي اتاخد منها؛ غير كده بيتشال */
+function qCheck(q,ch){
+ if(!q||typeof q.q!=='string'||q.q.trim().length<8)return null;
+ const quote=String((q.src&&q.src.quote)||'').trim();
+ if(!gHas(ch.pageText,quote))return null;
+ const o={type:(q.type==='tf'||q.type==='essay')?q.type:'mcq',topic:String(q.topic||'').slice(0,80),q:q.q.trim().slice(0,600),explain:String(q.explain||'').slice(0,800),src:{doc:ch.doc,page:ch.page,quote:quote.slice(0,600)}};
+ if(o.type==='mcq'){
+  o.options=(Array.isArray(q.options)?q.options:[]).map(x=>String(x==null?'':x).slice(0,300)).filter(Boolean).slice(0,5);
+  if(o.options.length<2)return null;
+  let a=Number(q.answer);
+  if(!(isFinite(a)&&a>=0&&a<o.options.length))a=o.options.findIndex(x=>x.trim()===String(q.answer==null?'':q.answer).trim());
+  if(!(a>=0&&a<o.options.length))return null;
+  o.answer=a;
+ }else if(o.type==='tf'){
+  o.answer=(q.answer===true||/^(true|صح|صواب|1)$/i.test(String(q.answer==null?'':q.answer).trim()));
+ }else{
+  o.model=String(q.model||q.answer||'').slice(0,1200);
+ }
+ return o}
+async function groundedGen(srcs,n,ty,sub,st){
+ const chunks=qChunks(srcs);
+ if(!chunks.length)return {qs:[],dropped:0,why:'مفيش نص كافي في الملفات'};
+ const plan=qPlan(chunks,n),out=[],prev=[];let dropped=0;
+ for(let i=0;i<plan.length&&out.length<n;i++){
+  if(st)st.textContent='بجهّز سؤال '+nAr(out.length+1)+' من '+nAr(n)+(plan[i].page?' من صفحة '+nAr(plan[i].page):'')+'…';
+  let got=[];
+  try{const r=await ai(qPrompt(plan[i],ty,sub,prev));got=(r&&Array.isArray(r.questions))?r.questions:[]}
+  catch(e){if(!out.length)throw e;if(st)st.textContent='توقف عند '+nAr(out.length)+' سؤال: '+errMsg(e);break}
+  got.forEach(q=>{
+   const v=qCheck(q,plan[i]);
+   if(!v){dropped++;return}
+   if(out.length>=n)return;
+   if(prev.some(x=>gFold(x)===gFold(v.q)))return;
+   out.push(v);prev.push(v.q);
+  });
+ }
+ return {qs:out,dropped:dropped}}
+async function srcDoc(name){
+ if(qDocMap[name])return qDocMap[name];
+ try{const ds=(await LIB.all('docs'))||[];const d=ds.find(x=>x.name===name);if(d){qDocMap[name]=d;return d}}catch(e){}
+ return null}
+function srcModal(){let m=$('#srcM');if(m)return m;
+ m=document.createElement('div');m.id='srcM';m.className='qsheet';m.style.display='none';m.style.zIndex='96';
+ m.innerHTML='<div class="qsheet-in" style="max-width:720px"><div class="qsheet-h" id="srcH"></div><div id="srcBody" style="max-height:64vh;overflow:auto;text-align:center"></div><div class="row" style="margin-top:10px"><button class="ghost sm fit" id="srcPrev">السابق</button><button class="ghost sm fit" id="srcNext">التالي</button><button class="sm fit" id="srcClose">إغلاق</button></div></div>';
+ document.body.appendChild(m);return m}
+/* عرض صفحة المصدر من الملف نفسه، مع تظليل الاقتباس */
+async function srcOpen(s){
+ if(!s)return;
+ const d=await srcDoc(s.doc);
+ if(!d)return toast('الملف «'+s.doc+'» مش محفوظ على الجهاز');
+ const m=srcModal(),h=$('#srcH'),body=$('#srcBody');
+ let pg=s.page||1;const hl=s.quote||'';
+ const pdf=await ensurePdf(d);
+ const paint=async()=>{
+  h.textContent=String(d.name)+(d.pages&&d.pages.length?' — صفحة '+nAr(pg):'');
+  body.innerHTML='<div class="mut">جارٍ عرض الصفحة…</div>';
+  if(!pdf){body.innerHTML='<div class="mut" style="text-align:start">الملف ده نصّي بدون صفحات، فمفيش صورة أعرضها.'+(hl?'<div style="margin-top:8px" dir="auto">الاقتباس: '+esc(hl)+'</div>':'')+'</div>';return}
+  try{
+   const u=await pageImgHL(pdf,pg,hl);
+   body.innerHTML='<img alt="" style="max-width:100%;border-radius:10px" src="'+u+'">'+(hl?'<div class="mut" dir="auto" style="margin-top:8px;text-align:start">الاقتباس: '+esc(hl)+'</div>':'');
+   const im=body.querySelector('img');if(im)im.onclick=()=>{im.style.maxWidth=im.style.maxWidth==='none'?'100%':'none'};
+  }catch(e){body.innerHTML='<div class="mut">تعذّر عرض الصفحة '+nAr(pg)+'</div>'}
+ };
+ $('#srcClose').onclick=()=>{m.style.display='none'};
+ $('#srcPrev').onclick=()=>{if(pg>1){pg--;paint()}};
+ $('#srcNext').onclick=()=>{const n=(d.pages&&d.pages.length)||0;if(n&&pg<n){pg++;paint()}};
+ m.style.display='flex';paint();
+}
 function loadPdf(file){return new Promise((res,rej)=>{const go=async()=>{try{pdfWorkerUrl();
- const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;const pages=[];for(let i=1;i<=Math.min(pdf.numPages,40);i++){const c=await (await pdf.getPage(i)).getTextContent();pages.push(c.items.map(x=>x.str).join(' '))}res({text:pages.join('\n'),pages:pages,pdf:pdf,bytes:bytes})}catch(e){rej(e)}};
+ const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;const pages=[];for(let i=1;i<=pdf.numPages;i++){const c=await (await pdf.getPage(i)).getTextContent();pages.push(c.items.map(x=>x.str).join(' '))}res({text:pages.join('\n'),pages:pages,pdf:pdf,bytes:bytes})}catch(e){rej(e)}};
  go()})}
 $('#qf').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const r=(await readDocs(fs,$('#qst'))).filter(d=>d.text.trim()),b=Math.floor(12000/Math.max(r.length,1));
- $('#qs').value=r.map((d,i)=>(r.length>1?`[${i+1}] ${d.name}\n`:'')+d.text.slice(0,b)).join('\n\n');$('#qst').textContent=r.length?`تمت قراءة ${r.length} ملف بالترتيب.`:'تعذّرت قراءة الملفات، الصق النص يدويًا.'};
+ qDocs=r.map(d=>({name:d.name,text:d.text,pages:d.pages||null,bytes:d.bytes||null,pdf:d.pdf||null}));
+ qDocs.forEach(d=>{qDocMap[d.name]=d});
+ $('#qs').value=r.map((d,i)=>(r.length>1?`[${i+1}] ${d.name}\n`:'')+cutAt(d.text,b)).join('\n\n');
+ $('#qst').textContent=r.length?`تمت قراءة ${r.length} ملف — ${nAr(r.reduce((t,d)=>t+(d.pages?d.pages.length:0),0))} صفحة. الأسئلة هتتولّد من نص الملفات، وكل سؤال معاه مصدره.`:'تعذّرت قراءة الملفات، الصق النص يدويًا.';qSrcNote()};
 let score=0,answered=0,qn=0,gen=false,results=[];
 /* ---------- الاختبار الموقوت ونتايجه ---------- */
 const QSC='qScores';
@@ -1121,25 +1271,34 @@ function report(){qTimerStop();const s=$('#sc');s.hidden=false;s.scrollIntoView(
  ai(`أنت معلم خبير. نتيجة طالب في اختبار حسب الموضوع: ${rows.map(r=>`${r.k}: ${r.p}% (${r.n} أسئلة)`).join('، ')}. النتيجة الكلية ${pc}%.${wrong.length?' من الأسئلة التي أخطأ فيها: '+wrong.join(' | '):''} حلل أداءه بإيجاز وبالعربية وبشكل محدد وليس عامًّا. أعد JSON فقط: {"strengths":["نقطة قوة"],"weaknesses":["نقطة ضعف"],"advice":["نصيحة عملية للمذاكرة"]}`)
   .then(r=>{const l=(a,c)=>(a||[]).map(x=>`<li dir='auto' class='${c}'>${esc(x)}</li>`).join('');$('#ana').className='';$('#ana').innerHTML=`<h3>تحليل المعلم</h3><div class='mut'>نقاط القوة</div><ul>${l(r.strengths,'gt')}</ul><div class='mut'>نقاط الضعف</div><ul>${l(r.weaknesses,'rt')}</ul><div class='mut'>ماذا تفعل الآن</div><ul>${l(r.advice,'')}</ul>`})
   .catch(()=>{$('#ana').textContent=''})}
-function pick(c,q,j,ans){if(c.dataset.done)return;c.dataset.done=1;const bs=c.querySelectorAll('.opt'),good=j===ans;bs.forEach(b=>{if(+b.dataset.j===ans)b.classList.add('ok')});if(good)score++;else bs.forEach(b=>{if(+b.dataset.j===j)b.classList.add('bad')});rec(q,good?1:0);const ex=c.querySelector('.exp');ex.hidden=false;ex.classList.add(good?'okx':'badx');ex.textContent=(good?'✓ إجابة صحيحة. ':'✗ إجابة خاطئة. ')+(q.explain||'');fin()}
+function pick(c,q,j,ans){if(c.dataset.done)return;c.dataset.done=1;const bs=c.querySelectorAll('.opt'),good=j===ans;bs.forEach(b=>{if(+b.dataset.j===ans)b.classList.add('ok')});if(good)score++;else bs.forEach(b=>{if(+b.dataset.j===j)b.classList.add('bad')});rec(q,good?1:0);const ex=c.querySelector('.exp');ex.hidden=false;ex.classList.add(good?'okx':'badx');ex.textContent=(good?'✓ إجابة صحيحة. ':'✗ إجابة خاطئة. ')+(q.explain||'')+(q.src?' — من '+q.src.doc+(q.src.page?' صفحة '+nAr(q.src.page):''):'');fin()}
 function addQ(q){curQs.push(q);const i=++qn,c=document.createElement('div');c.className='card';const h=`<b dir='auto'>${i}. ${esc(q.q||'')}</b>`;
  if(q.type==='mcq'){c.innerHTML=h+(q.options||[]).map((o,j)=>`<button class='opt' data-j='${j}' dir='auto'>${esc(o)}</button>`).join('')+`<div class='exp' hidden></div>`;c.querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(c,q,+b.dataset.j,+q.answer))}
  else if(q.type==='tf'){const ans=(q.answer===true||/^(true|صح)/i.test(String(q.answer)))?1:0;c.innerHTML=h+`<button class='opt' data-j='1'>صح</button><button class='opt' data-j='0'>خطأ</button><div class='exp' hidden></div>`;c.querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(c,q,+b.dataset.j,ans))}
  else{c.innerHTML=h+`<textarea style='min-height:80px;margin-top:8px'></textarea><button class='chk' style='margin-top:8px'>صحّح إجابتي</button><div class='exp' hidden></div>`;const k=c.querySelector('.chk'),ex=c.querySelector('.exp');
   k.onclick=async()=>{const a=c.querySelector('textarea').value.trim();if(!a)return;k.disabled=true;ex.hidden=false;ex.textContent='جارٍ التصحيح…';
    try{const g=await ai(`صحّح إجابة الطالب. السؤال: ${q.q}\nالإجابة النموذجية: ${q.model}\nإجابة الطالب: ${a}\nأعد JSON فقط: {"score":0-10,"feedback":"تقييم وشرح موجز بنفس لغة السؤال"}`);const sc=+g.score||0;score+=sc/10;rec(q,sc/10);ex.classList.add(sc>=7?'okx':sc>=4?'midx':'badx');ex.textContent=g.score+'/10 — '+g.feedback+' | النموذج: '+q.model;fin()}catch(e){ex.textContent=errMsg(e);k.disabled=false}}}
+ if(q.src){const sd=document.createElement('div');sd.className='qsrc';
+  sd.innerHTML='<span>المصدر: <b dir="auto">'+esc(q.src.doc)+'</b>'+(q.src.page?' — صفحة '+nAr(q.src.page):'')+'</span>';
+  const sb=document.createElement('button');sb.className='ghost sm';sb.textContent=q.src.page?'افتح الصفحة':'افتح المصدر';
+  sb.onclick=ev=>{ev.stopPropagation();srcOpen(q.src)};sd.appendChild(sb);c.appendChild(sd)}
  $('#qlist').appendChild(c)}
 $('#sxGo').onclick=()=>{startSubExam()};
 $('#sxSub').onchange=sxLastRender;
-$('#qg').onclick=async()=>{const txt=$('#qs').value.trim();if(txt.length<80)return $('#qst').textContent='أضف نصًا أطول ليتمكن المعلم من الاختبار.';
- const N=+$('#qn').value,ty=$('#qt').value,per=10,B=Math.ceil(N/per),L=Math.min(txt.length,60000),split=L>=6000,prev=[];
- const T={mcq:'جميعها اختيار من متعدد بأربعة خيارات',essay:'جميعها مقالية',tf:'جميعها صح أو خطأ',mixed:'مزيج من الاختيار من متعدد والمقالي',all:'مزيج متوازن من الاختيار من متعدد وصح أو خطأ ومقالي'}[ty];
- $('#qg').disabled=true;score=0;answered=0;qn=0;gen=true;results=[];curQs=[];$('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";
- try{for(let b=0;b<B;b++){const n=Math.min(per,N-b*per);$('#qst').textContent=`جارٍ إنشاء الأسئلة… ${qn} من ${N}`;
-   const part=split?txt.slice(Math.floor(b*L/B),Math.floor((b+1)*L/B)).slice(0,12000):txt.slice(0,12000);
-   const r=await ai(`أنت معلم خبير. أنشئ ${n} أسئلة (${T}) من النص التالي بنفس لغة النص. ${B>1?(split?`هذه الدفعة ${b+1} من ${B} فاجعل أسئلتها من هذا الجزء من المحاضرة.`:`هذه الدفعة ${b+1} من ${B} فغطِّ نقاطًا مختلفة من النص.`):''} لا تكرر هذه الأسئلة السابقة: ${prev.slice(-30).map(x=>x.slice(0,50)).join(' | ')||'لا يوجد'}. أعد JSON فقط بلا أي نص آخر، وأضف لكل سؤال حقل topic باسم الموضوع أو المفهوم الذي يقيسه (كلمتان إلى أربع): {"questions":[{"type":"mcq","topic":"","q":"","options":["","","",""],"answer":0,"explain":""},{"type":"tf","topic":"","q":"عبارة تحتمل الصواب أو الخطأ","answer":true,"explain":""},{"type":"essay","topic":"","q":"","model":"إجابة نموذجية موجزة"}]}\nالنص:\n${part}`);
-   (r.questions||[]).slice(0,n).forEach(q=>{prev.push(q.q||'');addQ(q)})}
-  $('#qst').textContent=(qn<N?`تم إنشاء ${qn} سؤال من ${N}`:`تم إنشاء ${qn} سؤال`)}catch(e){$('#qst').textContent=(qn?`توقف عند ${qn} سؤال: `:'')+errMsg(e)}
+$('#qs').oninput=()=>{if(qDocs.length){qDocs=[];qDocMap={};qSrcNote()}};
+$('#qg').onclick=async()=>{
+ const N=+$('#qn').value||10,ty=$('#qt').value;
+ let srcs=qDocs.slice();
+ if(!srcs.length){const txt=$('#qs').value.trim();
+  if(txt.length<80)return $('#qst').textContent='أضف نصًا أطول أو ارفع ملفًا ليتمكن المعلم من الاختبار.';
+  srcs=[{name:'النص المكتوب',text:txt,pages:null}]}
+ $('#qg').disabled=true;score=0;answered=0;qn=0;gen=true;results=[];curQs=[];
+ $('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";
+ try{
+  const r=await groundedGen(srcs,N,ty,'',$('#qst'));
+  r.qs.forEach(addQ);
+  $('#qst').textContent=(r.qs.length?'تم إنشاء '+qWord(r.qs.length)+' من نص ملفاتك، وكل سؤال معاه مصدره':'مفيش أسئلة اتولّدت')+(r.dropped?' · '+nAr(r.dropped)+' سؤال اتشال لأن اقتباسه مش موجود في الملف':'')+(r.qs.length<N?' · اطلب الباقي تاني أو ارفع ملفات أكتر':'');
+ }catch(e){$('#qst').textContent=(qn?'توقف عند '+qWord(qn)+': ':'')+errMsg(e)}
  gen=false;$('#qg').disabled=false;if(qn)libSave('quiz','',{questions:curQs.slice()});fin(0)};
 
 /* ---------- امتحان شامل في مادة: من كل اللي محفوظ فيها ---------- */
@@ -1173,16 +1332,11 @@ async function startSubExam(){
  const txt=pack.ds.map(d=>'['+d.name+']\n'+d.text).join('\n\n');
  const list=[];let gen=0;
  if(txt.trim().length>=80&&navigator.onLine&&store.get('apiK','')){
-  const B=Math.max(1,Math.ceil(N/10));
-  for(let b=0;b<B;b++){
-   const n=Math.min(10,N-b*10);
-   st.textContent='بجهّز أسئلة من ملفات '+sub+'… '+nAr(gen)+' من '+nAr(N);
-   const part=txt.slice(Math.floor(b*txt.length/B),Math.floor((b+1)*txt.length/B)).slice(0,12000);
-   try{
-    const r=await ai('أنت معلم خبير في مادة '+sub+'. أنشئ '+n+' أسئلة تغطي المنهج كله من النص التالي، بنفس لغة النص، مزيج من اختيار من متعدد وصح أو خطأ. أضف لكل سؤال حقل topic باسم الموضوع أو المفهوم (كلمتين إلى أربع). أعد JSON فقط: {"questions":[{"type":"mcq","topic":"","q":"","options":["","","",""],"answer":0,"explain":""},{"type":"tf","topic":"","q":"عبارة تحتمل الصواب أو الخطأ","answer":true,"explain":""}]}\nالنص:\n'+part);
-    (r.questions||[]).slice(0,n).forEach(q=>{list.push(q);gen++});
-   }catch(e){st.textContent='اتولّد '+nAr(gen)+' سؤال، والباقي من المحفوظ: '+errMsg(e);break}
-  }
+  try{
+   const g=await groundedGen(pack.ds.map(d=>({name:d.name,text:d.text,pages:d.pages||null})),N,'mixed',sub,st);
+   g.qs.forEach(q=>list.push(q));gen=g.qs.length;
+   if(g.dropped)st.textContent='شال '+nAr(g.dropped)+' سؤال لأن اقتباسه مش موجود في الملفات.';
+  }catch(e){st.textContent='اتولّد '+nAr(gen)+' سؤال: '+errMsg(e)}
  }
  pack.qs.forEach(q=>list.push(q));
  const seen={},use=[];
@@ -1192,7 +1346,7 @@ async function startSubExam(){
    :'مفيش حاجة محفوظة للمادة دي. ارفع ملفات '+sub+' في «محفوظاتي» أو اعمل اختبار من نصها الأول، وبعدها الامتحان الشامل هيجيب منهم.';
   return}
  const pick2=use.slice(0,N);
- st.textContent='الامتحان جاهز: '+qWord(pick2.length)+(gen?' ('+nAr(gen)+' من ملفاتك)':'')+(pack.qs.length?' + من اختباراتك المحفوظة':'');
+ st.textContent='الامتحان جاهز: '+qWord(pick2.length)+(gen?' ('+nAr(gen)+' من ملفاتك بمصدرها)':'')+(pack.qs.length?' + من اختباراتك المحفوظة':'');
  openQuiz(pick2);window.__subExam={sub:sub}}
 /* ---------- الملخص والخريطة ---------- */
 function mapSvg(m){const C=['#C4B5FD','#67E8F9','#F9A8D4','#FCD34D','#86EFAC','#A5B4FC'],cut=s=>esc(s.length>20?s.slice(0,19)+'…':s),n=m.b.length;
@@ -1213,7 +1367,7 @@ function moveDoc(i,d){const j=i+d;if(j<0||j>=docs.length)return;[docs[i],docs[j]
 function delDoc(i){docs.splice(i,1);renderFiles()}
 $('#mf').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const r=await readDocs(fs,$('#mfs'));docs=docs.concat(r);e.target.value='';renderFiles();$('#mfs').textContent=`تمت قراءة ${r.filter(x=>!x.err).length} من ${fs.length} ملف. تُعالَج بالترتيب الظاهر أدناه.`};
 const getDocs=()=>{const L=docs.filter(d=>d.text.trim()),p=$('#ms').value.trim();if(p)L.push({name:'النص المكتوب',text:p});return L};
-const lec=()=>{const L=getDocs(),b=Math.floor(12000/Math.max(L.length,1));return L.map((d,i)=>`[${i+1}] ${d.name}\n${d.text.slice(0,b)}`).join('\n\n')};
+const lec=()=>{const L=getDocs(),b=Math.floor(12000/Math.max(L.length,1));return L.map((d,i)=>`[${i+1}] ${d.name}\n${cutAt(d.text,b)}`).join('\n\n')};
 const DH=(d,i,n)=>n>1?`<h2 dir='auto'>${i+1}. ${esc(d.name)}</h2>`:'';
 function normAr(t){return String(t||'').replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\u0621-\u064A0-9A-Za-z ]/g,' ').toLowerCase()}
 function matchPage(pages,text){
@@ -1272,6 +1426,33 @@ async function pageImg(pdf,n){
  await page.render({canvasContext:cx,viewport:vp}).promise;
  const url=cv.toDataURL('image/jpeg',.72);e.set(n,url);return url;
 }
+/* نفس صفحة pageImg بس مع تظليل الاقتباس على الصورة، عشان الطالب يشوف مكان الإجابة */
+async function pageImgHL(pdf,n,quote){
+ const page=await pdf.getPage(n),v0=page.getViewport({scale:1}),scale=Math.min(2,900/v0.width),vp=page.getViewport({scale});
+ const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+ const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+ await page.render({canvasContext:cx,viewport:vp}).promise;
+ try{
+  const qn=gFold(quote||'');
+  if(qn&&window.pdfjsLib){
+   const tc=await page.getTextContent(),items=(tc.items||[]).filter(it=>it&&it.str&&gFold(it.str).length);
+   let full='';const seg=[];
+   items.forEach(it=>{const t=gFold(it.str);if(!t)return;const st=full.length;full+=(full?' ':'')+t;seg.push({it:it,start:st,end:full.length})});
+   const qi=full.indexOf(qn);
+   if(qi>=0){
+    const qe=qi+qn.length;cx.save();cx.fillStyle='rgba(255,214,10,.45)';
+    seg.forEach(sg=>{
+     if(sg.end<=qi||sg.start>=qe)return;
+     const m=pdfjsLib.Util.transform(vp.transform,sg.it.transform);
+     const w=Math.max(2,(sg.it.width||0)*vp.scale),hh=Math.max(6,(sg.it.height||10)*vp.scale);
+     cx.fillRect(m[4],m[5]-hh*0.82,w,hh*1.05);
+    });
+    cx.restore();
+   }
+  }
+ }catch(e){}
+ return cv.toDataURL('image/jpeg',.72);
+}
 const DPT={short:'اجعل الشرح مختصرًا: من 3 إلى 4 أقسام فقط، جملتان إلى ثلاث لكل قسم، ومثال واحد حيث يفيد، ومن 3 إلى 5 مصطلحات، وسؤالا تفكير.',
  normal:'اجعل الشرح متوازنًا: من 5 إلى 7 أقسام، شرح واضح لكل قسم مع مثال، ومن 5 إلى 8 مصطلحات.',
  detail:'اجعل الشرح تفصيليًا: من 8 إلى 12 قسمًا، فقرة كاملة لكل قسم تشرح الفكرة وسببها وأثرها مع مثال، ومن 8 إلى 12 مصطلحًا، وأربعة أسئلة تفكير.'};
@@ -1282,7 +1463,7 @@ function explainPrompt(d){
  return 'أنت معلم صبور وخبير. اشرح المحاضرة التالية لطالب بمستوى '+$('#el').value+' باللغة '+$('#exl').value+' حتى لو كانت المحاضرة بلغة أخرى، بأسلوب واضح وأمثلة من الواقع. '+dpText($('#edp').value)
   +' أعد JSON فقط بهذا الشكل: {"overview":"الفكرة العامة في 3 جمل","sections":[{"h":"عنوان","explain":"شرح مبسط","example":"مثال"'+(has?',"page":1':'')+'}],"terms":[{"t":"مصطلح","d":"تعريف"}],"think":["سؤال تفكير"]}'
   +(has?' لكل قسم اضبط الحقل page على رقم الصفحة التي جاء منها الشرح من العلامات [[رقم]] في النص، وإن لم يتضح فاكتب 0.':'')
-  +'\nالمحاضرة:\n'+String(src).slice(0,12000);
+  +'\nالمحاضرة:\n'+cutAt(String(src),12000);
 }
 $('#edp').value=store.get('edp','normal');$('#edp').onchange=e=>store.set('edp',e.target.value);
 $('#eg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=80);if(!L.length)return $('#est').textContent='أضف ملفًا أو نص محاضرة أولًا.';$('#eg').disabled=true;$('#eout').innerHTML='';
@@ -1298,7 +1479,7 @@ async function ask(){const q=$('#eq').value.trim();if(!q)return;const b=$('#ea2'
  try{const r=await ai(`بناءً على المحاضرة التالية فقط، أجب عن سؤال الطالب بوضوح وبساطة وباللغة ${$('#exl').value}. أعد JSON فقط: {"answer":"الإجابة"}\nالسؤال: ${q}\nالمحاضرة:\n${lec()}`);$('#eans').innerHTML=`<div class='exp pw' dir='auto'>${esc(r.answer||'')}</div>`}catch(e){$('#eans').innerHTML=`<div class='mut'>${esc(errMsg(e))}</div>`}b.disabled=false}
 function chunks(t,n=2800){const ps=t.split(/\n+/).flatMap(p=>p.length>n?p.split(/(?<=[.!?؟。])\s+/):[p]),out=[];let c='';for(const p of ps){if(c&&(c+p).length>n){out.push(c);c=''}c+=p+'\n'}if(c.trim())out.push(c);return out}
 $('#tg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=20);if(!L.length)return $('#tst').textContent='أضف ملفًا أو نصًا للترجمة.';const Lg=$('#tl').value,keep=$('#tk').checked,rtl=$('#tl').selectedIndex===0;let cut=false;$('#tg').disabled=true;$('#tout').innerHTML='';
- try{for(let k=0;k<L.length;k++){const d=L[k];if(d.text.length>20000)cut=true;const cs=chunks(d.text.slice(0,20000)),res=[],terms=new Map(),card=document.createElement('div');$('#tout').appendChild(card);
+ try{for(let k=0;k<L.length;k++){const d=L[k];if(d.text.length>20000)cut=true;const cs=chunks(cutAt(d.text,20000)),res=[],terms=new Map(),card=document.createElement('div');$('#tout').appendChild(card);
   const render=()=>{card.innerHTML=DH(d,k,L.length)+`<div class='card'><div class='row'><b>الترجمة إلى ${Lg}</b><button class='ghost sm fit tcp'>نسخ</button></div><div class='pw' dir='${rtl?'rtl':'ltr'}'>${esc(res.join('\n'))}</div></div>`+(terms.size?`<div class='card'><h3>المصطلحات</h3>${[...terms].map(([s,r])=>`<div class='item'><span dir='auto'>${esc(s)}</span><span dir='auto'>${esc(r)}</span></div>`).join('')}</div>`:'');card.querySelector('.tcp').onclick=()=>{navigator.clipboard.writeText(res.join('\n')).then(()=>toast('تم النسخ'),()=>toast('تعذّر النسخ'))};const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';pb.onclick=()=>pdfTranslation(d.name,res.join('\n'),[...terms],Lg,pb);card.appendChild(pb)};
   for(let i=0;i<cs.length;i++){$('#tst').textContent=(L.length>1?`جارٍ الترجمة… الملف ${k+1} من ${L.length} — الجزء ${i+1} من ${cs.length}`:`جارٍ الترجمة… الجزء ${i+1} من ${cs.length}`);
    const r=await ai(`ترجم النص التالي إلى ${Lg} ترجمة أكاديمية دقيقة وسلسة تحافظ على المعنى والفقرات.${keep?' أبقِ المصطلحات العلمية الأساسية بلغتها الأصلية بين قوسين عند أول ورودها.':''} أعد JSON فقط: {"t":"النص المترجم","terms":[{"s":"المصطلح الأصلي","r":"ترجمته"}]} وضع في terms أهم 5 مصطلحات فقط.\nالنص:\n${cs[i]}`);
@@ -1306,7 +1487,7 @@ $('#tg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=20);if(!L.
   $('#tst').textContent='اكتملت الترجمة'+(cut?' (تُرجمت أول 20 ألف حرف من كل ملف طويل)':'')}catch(e){$('#tst').textContent=errMsg(e)}$('#tg').disabled=false};
 $('#mg').onclick=async()=>{const L=getDocs().filter(d=>d.text.length>=80);if(!L.length)return $('#mst').textContent='أضف ملفًا أو نصًا أطول.';$('#mg').disabled=true;$('#mout').innerHTML='';
  try{for(let i=0;i<L.length;i++){$('#mst').textContent=L.length>1?`جارٍ تلخيص الملف ${i+1} من ${L.length}…`:'جارٍ التلخيص…';
-  const r=await ai(`لخّص النص التالي ${$('#sml').selectedIndex?'باللغة '+$('#sml').value:'بنفس لغته'} وابنِ خريطة ذهنية. أعد JSON فقط: {"summary":"فقرة مركزة","points":["نقطة رئيسية"],"map":{"c":"الفكرة المركزية","b":[{"t":"فرع","k":["تفصيل قصير","تفصيل قصير"]}]}} واجعل الفروع بين 4 و6 والتفاصيل أقل من 6 كلمات.\nالنص:\n${L[i].text.slice(0,12000)}`);
+  const r=await ai(`لخّص النص التالي ${$('#sml').selectedIndex?'باللغة '+$('#sml').value:'بنفس لغته'} وابنِ خريطة ذهنية. أعد JSON فقط: {"summary":"فقرة مركزة","points":["نقطة رئيسية"],"map":{"c":"الفكرة المركزية","b":[{"t":"فرع","k":["تفصيل قصير","تفصيل قصير"]}]}} واجعل الفروع بين 4 و6 والتفاصيل أقل من 6 كلمات.\nالنص:\n${cutAt(L[i].text,12000)}`);
   const box=document.createElement('div');box.innerHTML=DH(L[i],i,L.length)+`<div class='card'><h3>الملخص</h3><p class='pw' dir='auto'>${esc(r.summary||'')}</p><h3>النقاط الرئيسية</h3><ul>${(r.points||[]).map(p=>`<li dir='auto'>${esc(p)}</li>`).join('')}</ul></div><div class='card'><h3>الخريطة الذهنية</h3><div class='svgw'>${mapSvg(r.map)}</div></div>`;const pb=document.createElement('button');pb.className='ghost sm';pb.style.margin='8px 0';pb.textContent='تنزيل PDF';libSave('summary',L[i].name,r,box.innerHTML);pb.onclick=()=>pdfSummary(L[i].name,r,pb);box.appendChild(pb);$('#mout').appendChild(box)}
   $('#mst').textContent=''}catch(e){$('#mst').textContent=errMsg(e)}$('#mg').disabled=false};
 
@@ -2125,6 +2306,7 @@ qListRender();qHintRender();qMarkLabel();
 renderLists();renderPray();draw();check();syncPrayerAlarms();
 try{if(!store.get('updAt')||Date.now()-store.get('updAt')>864e5)setTimeout(()=>checkUpdate(true),2500)}catch(e){}
 setInterval(()=>{renderPray();check();renderPrayStat();prayTick();if(autoRebalance())renderLists()},15000);
+setTimeout(()=>{try{planDriftCheck()}catch(e){}},2500);
 try{syncAlarms()}catch(e){}
 
 /* ---------- الأذكار ---------- */
@@ -2168,7 +2350,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.3', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.24', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -2359,7 +2541,7 @@ async function libList(){
  }else{
   const it=(await LIB.all('items')).filter(x=>(!t||x.type===t)&&(!q||(x.name||'').toLowerCase().includes(q))).sort((a,b)=>b.created-a.created);
   $('#lb_l').innerHTML=it.map(x=>`<div class="item" data-id="${esc(x.id)}"><span dir="auto"><b>${esc(x.name||'—')}</b> <span class="pill">${LIBT[x.type]||''}</span><br><span class="mut">${lbDate(x.created)}</span></span><span><button class="ghost sm lo">افتح</button> <button class="ghost sm ld">حذف</button></span></div>`).join('')||`<div class="mut">لا توجد نتائج محفوظة بعد.</div>`}}
-function libRefresh(){libPickers();libList()}
+function libRefresh(){libPickers();libList();try{window.__volReset&&window.__volReset()}catch(e){}}
 function openQuiz(qs){go('quiz');score=0;answered=0;qn=0;results=[];curQs=[];gen=true;window.__subExam=null;
  $('#qout').innerHTML="<div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";qs.forEach(addQ);gen=false;fin(0);qTimedOut=false;qReported=false;qStartAt=Date.now();qTimerStart()}
 async function libOpen(id){
@@ -2387,9 +2569,9 @@ $('#lb_l').addEventListener('click',async e=>{
  if(e.target.closest('.lh'))return libOpenDoc(id,'').then(()=>{const b=document.querySelector('#hlList');if(b)b.click()});
  const dd=(await LIB.all('docs')).find(x=>x.id===id);if(!dd)return;
  if(e.target.closest('.lu')){docs.push({name:dd.name,text:dd.text});renderFiles();go('mind')}
- if(e.target.closest('.lq')){$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+dd.text.slice(0,12000);go('quiz')}});
+ if(e.target.closest('.lq')){$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+cutAt(dd.text,12000);qDocs=[{name:dd.name,text:dd.text,pages:dd.pages||null,bytes:dd.bytes||null}];qDocMap[dd.name]=dd;qSrcNote();go('quiz')}});
 $('#lb_add').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$('#lb_sel').value);if(!d)return toast('لا ملفات محفوظة');docs.push({name:d.name,text:d.text,pages:d.pages||null,bytes:d.bytes||null});renderFiles()};
-$('#lb_addq').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$('#lb_selq').value);if(!d)return toast('لا ملفات محفوظة');$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+d.text.slice(0,12000)};
+$('#lb_addq').onclick=async()=>{const d=(await LIB.all('docs')).find(x=>x.id===$('#lb_selq').value);if(!d)return toast('لا ملفات محفوظة');$('#qs').value=($('#qs').value?$('#qs').value+'\n\n':'')+cutAt(d.text,12000);if(!qDocs.some(x=>x.name===d.name)){qDocs.push({name:d.name,text:d.text,pages:d.pages||null,bytes:d.bytes||null});qDocMap[d.name]=d}qSrcNote()};
 document.querySelectorAll('#lbseg button').forEach(b=>b.onclick=()=>{LBM=b.dataset.m;document.querySelectorAll('#lbseg button').forEach(x=>x.classList.toggle('on',x===b));$('#lb_v').innerHTML='';libList()});
 let lbTO=null;$('#lb_q').oninput=()=>{clearTimeout(lbTO);lbTO=setTimeout(libList,180)};$('#lb_t').onchange=libList;
 document.querySelector('nav button[data-t=lib]').addEventListener('click',()=>setTimeout(libList,0));
@@ -5049,6 +5231,64 @@ self.onmessage = function(ev){
   let n=0;plan.filter(b=>b.sub===sub).forEach(b=>{const ahead=((b.d-td)%7+7)%7;if(!sessDoneFor(b,occDate(b.d)))n++});
   return n;
  }
+
+ /* ===== حجم المادة الحقيقي مقابل الوقت الفاضل قبل الامتحان ===== */
+ let volMap=null,volBusy=false;
+ function hmWord(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),mi=m%60;
+  if(!h)return nAr(mi)+' دقيقة';
+  const hw=h===1?' ساعة':h===2?' ساعتين':h<=10?' ساعات':' ساعة';
+  return nAr(h)+hw+(mi?' و'+nAr(mi)+' دقيقة':'')}
+ function volCalc(sub,p){
+  const v=(volMap||{})[sub]||null;
+  const pages=v?v.pages:(p&&p.tot?p.tot:0),done=Math.min((p&&p.done)||0,pages),left=Math.max(0,pages-done);
+  const BL=focusPace();
+  const sDone=plan.filter(b=>b.sub===sub&&sessDoneFor(b,occDate(b.d))).length;
+  let perPage=8,basis='بفرض ٨ دقايق للصفحة (لسه مفيش جلسات مكتملة للمادة)';
+  if(sDone>0&&done>0){const pp=done/sDone;
+   if(pp>0.2){perPage=BL/pp;basis='من معدّلك إنت: '+fcNum(pp)+' صفحة في الجلسة'}}
+  const need=left*perPage,d=examDays(sub);
+  const weekly=slots.reduce((t,s)=>t+Math.max(0,mins(s.to)-mins(s.from)),0);
+  const perDay=weekly/7,days=d==null?null:Math.max(0,d+1),avail=days==null?null:perDay*days;
+  return {v:v,pages:pages,done:done,left:left,need:need,basis:basis,perPage:perPage,d:d,days:days,avail:avail,perDay:perDay,BL:BL}}
+ async function volLoad(){
+  if(volBusy)return;volBusy=true;
+  try{
+   const ds=(await LIB.all('docs'))||[],m={};
+   const bare=n=>{const a=normAr(n||'');return a.replace(/^ال/,'')};
+   const vMatch=(name,sub)=>subMatch(name,sub)||(bare(sub).length>=3&&normAr(name).indexOf(bare(sub))>=0);
+   ds.forEach(d=>{
+    const s=subs.map(x=>x.n).find(n=>vMatch(d.name,n));if(!s)return;
+    const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
+    m[s]=m[s]||{pages:0,files:0};m[s].pages+=pg;m[s].files++;
+   });
+   volMap=m;
+  }catch(e){volMap={}}
+  volBusy=false;try{render()}catch(e){}
+ }
+ function volRender(){
+  const el=$('#spVol');if(!el)return;
+  const sub=curSub();if(!sub){el.innerHTML='';return}
+  if(volMap===null){el.innerHTML='<h3>حجم المادة</h3><div class="mut">بجمع صفحات ملفات '+esc(sub)+'…</div>';if(!volBusy)volLoad();return}
+  const r=volCalc(sub,prog(sub));
+  if(!r.pages){el.innerHTML='<h3>حجم المادة</h3><div class="mut">لسه مفيش ملفات للمادة دي في محفوظاتي ولا خطة منهج. ارفع محاضرات '+esc(sub)+' أو حدّد فصولها وعدد صفحاتها، وأنا أحسب الوقت اللي محتاجاه.</div>';return}
+  const src=r.v?('من '+nAr(r.v.files)+' ملف في محفوظاتي · '+nAr(r.pages)+' صفحة'):('من خطة المنهج · '+nAr(r.pages)+' صفحة');
+  let verdict='';
+  if(r.d==null)verdict='<span class="pill">حدّد تاريخ امتحان '+esc(sub)+' عشان أعرف هتلحق ولا لأ</span>';
+  else if(!r.left)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت المادة ✓</span>';
+  else if(r.avail>=r.need)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
+  else verdict='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+hmWord(r.need-r.avail)+'</span>';
+  const when=r.d==null?'':(r.d===0?'النهاردة':r.d===1?'بكرة':'بعد '+nAr(r.d)+' أيام');
+  el.innerHTML='<h3>حجم المادة والوقت الفاضل</h3>'+
+   '<div class="mut">'+src+(r.done?' · خلّصت '+nAr(r.done)+' صفحة':'')+' · فاضل '+nAr(r.left)+' صفحة</div>'+
+   '<div class="mut">محتاجة <b>'+hmWord(r.need)+'</b> — '+r.basis+'</div>'+
+   (r.d==null?'':'<div class="mut">الامتحان '+when+' · عندك '+hmWord(r.perDay)+' في اليوم من فترات فراغك = '+hmWord(r.avail)+'</div>')+
+   '<div style="margin-top:8px">'+verdict+'</div>'+
+   ((r.d!=null&&r.left&&r.avail<r.need)?'<div class="mut" style="margin-top:6px">يعني محتاج '+hmWord((r.need-r.avail)/Math.max(1,r.days))+' زيادة كل يوم، أو زوّد فترات الفراغ، أو قلّل عدد الصفحات.</div>':'')+
+   ((function(){const f=(typeof fcFor==='function')?fcFor(sub):null;
+     if(!f||!f.rem||!r.left)return '';
+     const ns=Math.ceil(r.need/Math.max(1,r.BL));
+     return '<div class="mut" style="margin-top:6px">يعني حوالي '+sessWord(ns)+' من '+sessWord(f.rem)+' فاضلين للمادة قبل الامتحان.</div>'})());
+ }
  function perSess(sub){                        /* كام صفحة في الجلسة */
   const p=prog(sub),sl=Math.max(1,sessLeft(sub));
   if(!p.left)return 0;
@@ -5101,6 +5341,7 @@ self.onmessage = function(ev){
    '<div class="mut" style="margin-top:6px">الجلسات: '+nAr(doneWk)+' من '+nAr(wk.length)+' في الأسبوع'+(p.left&&sessLeft(sub)?' · كل جلسة '+nAr(perSess(sub))+' صفح':'')+'</div>'+
    (fc?'<div class="mut">الامتحان: '+(fc.d===0?'النهاردة':'بعد '+daysWord(fc.d))+' · فاضل '+sessWord(fc.rem)+(fc.short?' · ناقص '+sessWord(fc.short):fc.proj!=null?' · هتلحق':'')+'</div>':'')+
    (se?'<div class="mut">آخر امتحان شامل: '+nAr(se.pc)+'٪ · '+qWord(se.n)+'</div>':'');
+  volRender();
   /* الفصول */
   const L=chs(sub),cl=$('#spChList');
   if(cl){cl.innerHTML=L.length?L.map((c,i)=>{const d=Math.min(+c.done||0,+c.pages||0),full=(+c.pages||0)>0&&d>=+c.pages;
@@ -5159,6 +5400,7 @@ self.onmessage = function(ev){
   render();
  });
  window.spPage={render:render,prog:prog,perSess:perSess,chs:chs,addCh:addCh,autoRev:autoRev,gradeCh:gradeCh,revAll:revAll,sessLeft:sessLeft};
+ window.__volReset=function(){volMap=null};
  window.spAmount=sub=>{const p=prog(sub);return p.tot?perSess(sub):0};
 })();
 
