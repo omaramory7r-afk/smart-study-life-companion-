@@ -746,15 +746,51 @@ function fcPace(sub){                     /* معدّلك الحقيقي: جلس
   days++;done+=L.filter(b=>sessDoneFor(b,dt)).length;
  }
  return days?done/days:null}
-function fcFor(sub){
- const d=examDays(sub);if(d==null||d<0)return null;
- const exT=startOfToday()+d*DAY0;
- const occ=fcOccs(sub,exT);
- const rem=occ.filter(o=>!sessDoneFor(o.b,o.dt)).length;
- const pace=fcPace(sub),avail=d+1,proj=pace==null?null:pace*avail;
- return {sub:sub,d:d,rem:rem,total:occ.length,pace:pace,proj:proj,avail:avail,
-  need:rem?Math.ceil(rem/avail):0,
-  short:proj==null?null:Math.max(0,Math.ceil(rem-proj))}}
+/* ---------- حجم المادة: مصدر واحد للحكم «هتلحق ولا لأ» ---------- */
+let volCache={},volReady=false,volBusy=false;
+function hmWord(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),mi=m%60,tail=mi?' و'+nAr(mi)+' دقيقة':'';
+ if(!h)return nAr(mi)+' دقيقة';
+ if(h===1)return 'ساعة'+tail;
+ if(h===2)return 'ساعتين'+tail;
+ return nAr(h)+(h<=10?' ساعات':' ساعة')+tail}
+async function volLoad(){
+ if(volBusy)return;volBusy=true;
+ try{
+  const ds=(await LIB.all('docs'))||[],m={};
+  ds.forEach(d=>{
+   const s=subs.map(x=>x.n).find(n=>subMatch(d.name,n));if(!s)return;
+   const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
+   m[s]=m[s]||{pages:0,files:0};m[s].pages+=pg;m[s].files++;
+  });
+  volCache=m;
+ }catch(e){volCache={}}
+ volReady=true;volBusy=false;
+ try{forecastRender();if(window.spPage)window.spPage.render()}catch(e){}
+}
+function volReset(){volCache={};volReady=false;volLoad()}
+function fcOccsFor(sub){
+ const d=examDays(sub);
+ if(d==null||d<0)return {d:null,total:0,rem:0};
+ const occ=fcOccs(sub,startOfToday()+d*DAY0);
+ return {d:d,total:occ.length,rem:occ.filter(o=>!sessDoneFor(o.b,o.dt)).length};
+}
+/* التقدير: صفحات المادة × دقايق الصفحة (من معدّله أو بفرض ٨ دقايق) مقابل الجلسات الفاضلة قبل الامتحان */
+function volFor(sub){
+ const v=volCache[sub]||null;
+ const pr=(window.spPage&&window.spPage.prog)?window.spPage.prog(sub):{tot:0,done:0};
+ const pages=v?v.pages:(pr.tot||0),done=Math.min(pr.done||0,pages),left=Math.max(0,pages-done);
+ const BL=focusPace();
+ const sDone=plan.filter(b=>b.sub===sub&&sessDoneFor(b,occDate(b.d))).length;
+ let perPage=8,basis='assume',pacePP=null;
+ if(sDone>0&&done>0){const pp=done/sDone;if(pp>0.2){perPage=Math.max(1,BL/pp);basis='measured';pacePP=pp}}
+ const o=fcOccsFor(sub),needMin=left*perPage,availMin=o.rem*BL;
+ const needSess=left?Math.ceil(needMin/Math.max(1,BL)):0;
+ return {sub:sub,pages:pages,done:done,left:left,files:v?v.files:0,perPage:perPage,basis:basis,pacePP:pacePP,
+  BL:BL,d:o.d,total:o.total,rem:o.rem,needMin:needMin,availMin:availMin,needSess:needSess,
+  shortMin:Math.max(0,needMin-availMin),shortSess:Math.max(0,needSess-o.rem),
+  ok:left?needMin<=availMin:true}
+}
+function volBasis(f){return f.basis==='measured'?('من معدّلك إنت: '+fcNum(f.pacePP)+' صفحة في الجلسة'):'بفرض ٨ دقايق للصفحة (لسه مفيش جلسات مكتملة)'}
 const fcNum=p=>nAr((Math.round(p*10)/10).toString());
 /* ---------- الجدول بيتظبط لما امتحان يقرب: الأولوية للمادة اللي امتحانها أقرب ---------- */
 function planDriftCheck(){
@@ -785,25 +821,23 @@ function planDriftCheck(){
 }
 function forecastRender(){
  const el=$('#fcCard');if(!el)return;
- const rows=subs.map(s=>fcFor(s.n)).filter(Boolean).sort((a,b)=>a.d-b.d);
+ const rows=subs.map(s=>volFor(s.n)).filter(f=>f.d!=null).sort((a,b)=>a.d-b.d);
  if(!rows.length){el.innerHTML='';return}
- el.innerHTML='<div class="card"><h3>توقّع المنهج <span class="mut" style="font-size:12px">من معدّلك إنت</span></h3>'+
-  '<div class="mut">محسوب من الجلسات اللي علّمتها في آخر '+nAr(FC_WIN)+' يوم، ومقارن بالجلسات اللي فاضلة قبل كل امتحان.</div>'+
+ el.innerHTML='<div class="card"><h3>توقّع المنهج <span class="mut" style="font-size:12px">من حجم مادتك والوقت الفاضل</span></h3>'+
+  '<div class="mut">الحساب من صفحات ملفات كل مادة (أو خطة منهجها) مقابل الجلسات اللي فاضلة قبل امتحانها.</div>'+
   rows.map(f=>{
    const when=f.d===0?'امتحانها النهاردة':f.d===1?'امتحانها بكرة':'امتحانها بعد '+daysWord(f.d);
    let pill,line;
-   if(!f.total){pill='<span class="pill">مفيش جلسات</span>';
-    line='مفيش جلسات للمادة دي قبل الامتحان. وزّع الجدول عشان أحسب التوقع.'}
-   else if(!f.rem){pill='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت ✓</span>';
-    line='كل جلسات '+esc(f.sub)+' اللي قبل الامتحان خلصت.'}
-   else if(f.pace==null){pill='<span class="pill">لسه مفيش معدّل</span>';
-    line='محتاج '+sessWord(f.need)+' في اليوم عشان تخلّص '+sessWord(f.rem)+' قبل الامتحان.'}
-   else if(f.pace===0){pill='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+sessWord(f.rem)+'</span>';
-    line='مفيش جلسة اتعلّمت في آخر '+nAr(FC_WIN)+' يوم. عشان تلحق لازم '+sessWord(f.need)+' في اليوم.'}
-   else if(f.proj>=f.rem){pill='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
-    line='معدّلك '+fcNum(f.pace)+' في اليوم، والـ '+sessWord(f.rem)+' هتاخد '+daysWord(Math.ceil(f.rem/f.pace))+' من الـ '+daysWord(f.avail)+' اللي فاضلة.'}
-   else{pill='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+sessWord(f.short)+'</span>';
-    line='معدّلك '+fcNum(f.pace)+' في اليوم، يعني هتخلّص '+sessWord(Math.floor(f.proj))+' من '+sessWord(f.rem)+' قبل الامتحان. عشان تلحق لازم '+sessWord(f.need)+' في اليوم.'}
+   if(!f.pages){pill='<span class="pill">مفيش مادة محمّلة</span>';
+    line='لسه مفيش ملفات ولا خطة منهج للمادة دي، فمش أقدر أحسب.'}
+   else if(!f.left){pill='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت ✓</span>';
+    line='كل صفحات '+esc(f.sub)+' خلصت.'}
+   else if(!f.rem){pill='<span class="pill" style="background:#E5484D;color:#fff">مفيش جلسات</span>';
+    line='مفيش جلسات للمادة دي قبل الامتحان. وزّع الجدول عشان تلحق.'}
+   else if(f.ok){pill='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
+    line='محتاجة '+hmWord(f.needMin)+'، وعندك '+hmWord(f.availMin)+' في '+sessWord(f.rem)+' قبل الامتحان، و'+sessWord(f.needSess)+' منها كفاية. '+volBasis(f)+'.'}
+   else{pill='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+hmWord(f.shortMin)+'</span>';
+    line='محتاجة '+hmWord(f.needMin)+'، وعندك '+hmWord(f.availMin)+' في '+sessWord(f.rem)+' قبل الامتحان — محتاج '+sessWord(f.needSess)+'، ناقصك '+sessWord(f.shortSess)+'. '+volBasis(f)+'.'}
    return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>'+esc(f.sub)+'</b>'+pill+'</div>'+
     '<div class="mut">'+when+(f.rem?' · فاضل '+sessWord(f.rem):'')+'</div>'+
     '<div class="mut">'+line+'</div></div>'}).join('')+'</div>';
@@ -813,10 +847,10 @@ function fcNotify(){                            /* إشعار التوقع: مر
  if(!Array.isArray(subs)||!subs.length)return 0;
  let n=0;
  subs.forEach(x=>{
-  const f=fcFor(x.n);
-  if(!f||!f.short||f.d>7||f.d<0)return;
+  const f=volFor(x.n);
+  if(!f||!f.pages||!f.left||!f.shortMin||f.d==null||f.d>7||f.d<0)return;
   if(seen[x.n]===t)return;
-  notify('توقع المنهج',x.n+': فاضل '+daysWord(f.d)+' و'+sessWord(f.rem)+' — ناقص '+sessWord(f.short)+(f.need?', يعني '+sessWord(f.need)+' في اليوم':''),1,true);
+  notify('توقع المنهج',x.n+': فاضل '+daysWord(f.d)+' والمادة محتاجة '+hmWord(f.needMin)+' وعندك '+hmWord(f.availMin)+' — ناقص '+hmWord(f.shortMin),1,true);
   seen[x.n]=t;n++;
  });
  if(n)store.set('fcN',seen);
@@ -2311,6 +2345,7 @@ renderLists();renderPray();draw();check();syncPrayerAlarms();
 try{if(!store.get('updAt')||Date.now()-store.get('updAt')>864e5)setTimeout(()=>checkUpdate(true),2500)}catch(e){}
 setInterval(()=>{renderPray();check();renderPrayStat();prayTick();if(autoRebalance())renderLists()},15000);
 setTimeout(()=>{try{planDriftCheck()}catch(e){}},2500);
+setTimeout(()=>{try{volLoad()}catch(e){}},1200);
 try{syncAlarms()}catch(e){}
 
 /* ---------- الأذكار ---------- */
@@ -5236,60 +5271,28 @@ self.onmessage = function(ev){
   return n;
  }
 
- /* ===== حجم المادة الحقيقي مقابل الوقت الفاضل قبل الامتحان ===== */
- let volMap=null,volBusy=false;
- function hmWord(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),mi=m%60;
-  if(!h)return nAr(mi)+' دقيقة';
-  const hw=h===1?' ساعة':h===2?' ساعتين':h<=10?' ساعات':' ساعة';
-  return nAr(h)+hw+(mi?' و'+nAr(mi)+' دقيقة':'')}
- function volCalc(sub,p){
-  const v=(volMap||{})[sub]||null;
-  const pages=v?v.pages:(p&&p.tot?p.tot:0),done=Math.min((p&&p.done)||0,pages),left=Math.max(0,pages-done);
-  const BL=focusPace();
-  const sDone=plan.filter(b=>b.sub===sub&&sessDoneFor(b,occDate(b.d))).length;
-  let perPage=8,basis='بفرض ٨ دقايق للصفحة (لسه مفيش جلسات مكتملة للمادة)';
-  if(sDone>0&&done>0){const pp=done/sDone;
-   if(pp>0.2){perPage=BL/pp;basis='من معدّلك إنت: '+fcNum(pp)+' صفحة في الجلسة'}}
-  const need=left*perPage,d=examDays(sub);
-  const weekly=slots.reduce((t,s)=>t+Math.max(0,mins(s.to)-mins(s.from)),0);
-  const perDay=weekly/7,days=d==null?null:Math.max(0,d+1),avail=days==null?null:perDay*days;
-  return {v:v,pages:pages,done:done,left:left,need:need,basis:basis,perPage:perPage,d:d,days:days,avail:avail,perDay:perDay,BL:BL}}
- async function volLoad(){
-  if(volBusy)return;volBusy=true;
-  try{
-   const ds=(await LIB.all('docs'))||[],m={};
-   ds.forEach(d=>{
-    const s=subs.map(x=>x.n).find(n=>subMatch(d.name,n));if(!s)return;
-    const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
-    m[s]=m[s]||{pages:0,files:0};m[s].pages+=pg;m[s].files++;
-   });
-   volMap=m;
-  }catch(e){volMap={}}
-  volBusy=false;try{render()}catch(e){}
- }
+ /* ===== حجم المادة: نفس حساب كارت «توقّع المنهج» بالظبط ===== */
  function volRender(){
   const el=$('#spVol');if(!el)return;
   const sub=curSub();if(!sub){el.innerHTML='';return}
-  if(volMap===null){el.innerHTML='<h3>حجم المادة</h3><div class="mut">بجمع صفحات ملفات '+esc(sub)+'…</div>';if(!volBusy)volLoad();return}
-  const r=volCalc(sub,prog(sub));
+  if(!volReady){el.innerHTML='<h3>حجم المادة</h3><div class="mut">بجمع صفحات ملفات '+esc(sub)+'…</div>';if(!volBusy)volLoad();return}
+  const r=volFor(sub);
   if(!r.pages){el.innerHTML='<h3>حجم المادة</h3><div class="mut">لسه مفيش ملفات للمادة دي في محفوظاتي ولا خطة منهج. ارفع محاضرات '+esc(sub)+' أو حدّد فصولها وعدد صفحاتها، وأنا أحسب الوقت اللي محتاجاه.</div>';return}
-  const src=r.v?('من '+nAr(r.v.files)+' ملف في محفوظاتي · '+nAr(r.pages)+' صفحة'):('من خطة المنهج · '+nAr(r.pages)+' صفحة');
+  const src=r.files?('من '+nAr(r.files)+' ملف في محفوظاتي · '+nAr(r.pages)+' صفحة'):('من خطة المنهج · '+nAr(r.pages)+' صفحة');
   let verdict='';
   if(r.d==null)verdict='<span class="pill">حدّد تاريخ امتحان '+esc(sub)+' عشان أعرف هتلحق ولا لأ</span>';
   else if(!r.left)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت المادة ✓</span>';
-  else if(r.avail>=r.need)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
-  else verdict='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+hmWord(r.need-r.avail)+'</span>';
+  else if(!r.rem)verdict='<span class="pill" style="background:#E5484D;color:#fff">مفيش جلسات قبل الامتحان</span>';
+  else if(r.ok)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">هتلحق ✓</span>';
+  else verdict='<span class="pill" style="background:#E5484D;color:#fff">ناقص '+hmWord(r.shortMin)+'</span>';
   const when=r.d==null?'':(r.d===0?'النهاردة':r.d===1?'بكرة':'بعد '+nAr(r.d)+' أيام');
   el.innerHTML='<h3>حجم المادة والوقت الفاضل</h3>'+
    '<div class="mut">'+src+(r.done?' · خلّصت '+nAr(r.done)+' صفحة':'')+' · فاضل '+nAr(r.left)+' صفحة</div>'+
-   '<div class="mut">محتاجة <b>'+hmWord(r.need)+'</b> — '+r.basis+'</div>'+
-   (r.d==null?'':'<div class="mut">الامتحان '+when+' · عندك '+hmWord(r.perDay)+' في اليوم من فترات فراغك = '+hmWord(r.avail)+'</div>')+
+   '<div class="mut">محتاجة <b>'+hmWord(r.needMin)+'</b> — '+volBasis(r)+'</div>'+
+   (r.d==null?'':'<div class="mut">الامتحان '+when+' · عندك '+hmWord(r.availMin)+' في '+sessWord(r.rem)+' من جدولك</div>')+
    '<div style="margin-top:8px">'+verdict+'</div>'+
-   ((r.d!=null&&r.left&&r.avail<r.need)?'<div class="mut" style="margin-top:6px">يعني محتاج '+hmWord((r.need-r.avail)/Math.max(1,r.days))+' زيادة كل يوم، أو زوّد فترات الفراغ، أو قلّل عدد الصفحات.</div>':'')+
-   ((function(){const f=(typeof fcFor==='function')?fcFor(sub):null;
-     if(!f||!f.rem||!r.left)return '';
-     const ns=Math.ceil(r.need/Math.max(1,r.BL));
-     return '<div class="mut" style="margin-top:6px">يعني حوالي '+sessWord(ns)+' من '+sessWord(f.rem)+' فاضلين للمادة قبل الامتحان.</div>'})());
+   ((r.d!=null&&r.left&&!r.ok)?'<div class="mut" style="margin-top:6px">محتاج '+sessWord(r.needSess)+' قبل الامتحان وعندك '+sessWord(r.rem)+' — زوّد جلسات المادة أو قلّل عدد الصفحات.</div>':'')+
+   ((r.d!=null&&r.left&&r.ok)?'<div class="mut" style="margin-top:6px">'+(r.needSess>=r.rem?'الـ'+nAr(r.rem)+' جلسات اللي فاضلة كفاية':'محتاج '+sessWord(r.needSess)+' من '+sessWord(r.rem)+' فاضلين')+'</div>':'');
  }
  function perSess(sub){                        /* كام صفحة في الجلسة */
   const p=prog(sub),sl=Math.max(1,sessLeft(sub));
@@ -5332,7 +5335,7 @@ self.onmessage = function(ev){
   if(!sub){head.innerHTML='<div class="mut">أضف مادة من تبويب الجدول الأول.</div>';
    ['#spChList','#spRev','#spSess','#spGrades','#spCards','#spFiles'].forEach(x=>{const e=$(x);if(e)e.innerHTML=''});
    return}
-  const p=prog(sub),fc=(typeof fcFor==='function')?fcFor(sub):null,ga=gradeAvg(sub);
+  const p=prog(sub),fc=(typeof volFor==='function'&&volReady)?volFor(sub):null,ga=gradeAvg(sub);
   const wk=plan.filter(b=>b.sub===sub),doneWk=wk.filter(b=>sessDoneFor(b,occDate(b.d))).length;
   const cards=(store.get('cards',[])||[]).filter(c=>String(c.sub||'')===sub);
   const dueC=cards.filter(c=>c.due<=Date.now()).length;
@@ -5341,7 +5344,7 @@ self.onmessage = function(ev){
    '<div class="mut">المنهج: '+(p.tot?'خلصت <b>'+nAr(p.pc)+'٪</b> · '+nAr(p.done)+' من '+nAr(p.tot)+' صفحة':'لسه مفيش خطة منهج')+'</div>'+
    (p.tot?'<div style="height:8px;background:var(--field);border-radius:99px;margin-top:6px;overflow:hidden"><div style="height:100%;width:'+p.pc+'%;background:var(--acc)"></div></div>':'')+
    '<div class="mut" style="margin-top:6px">الجلسات: '+nAr(doneWk)+' من '+nAr(wk.length)+' في الأسبوع'+(p.left&&sessLeft(sub)?' · كل جلسة '+nAr(perSess(sub))+' صفح':'')+'</div>'+
-   (fc?'<div class="mut">الامتحان: '+(fc.d===0?'النهاردة':'بعد '+daysWord(fc.d))+' · فاضل '+sessWord(fc.rem)+(fc.short?' · ناقص '+sessWord(fc.short):fc.proj!=null?' · هتلحق':'')+'</div>':'')+
+   (fc?'<div class="mut">الامتحان: '+(fc.d===0?'النهاردة':'بعد '+daysWord(fc.d))+(fc.pages?' · المادة محتاجة '+hmWord(fc.needMin)+' · عندك '+hmWord(fc.availMin)+' في '+sessWord(fc.rem)+(fc.left?(fc.ok?' · هتلحق':' · ناقص '+hmWord(fc.shortMin)):''):' · مفيش ملفات للمادة')+'</div>':'')+
    (se?'<div class="mut">آخر امتحان شامل: '+nAr(se.pc)+'٪ · '+qWord(se.n)+'</div>':'');
   volRender();
   /* الفصول */
@@ -5402,7 +5405,7 @@ self.onmessage = function(ev){
   render();
  });
  window.spPage={render:render,prog:prog,perSess:perSess,chs:chs,addCh:addCh,autoRev:autoRev,gradeCh:gradeCh,revAll:revAll,sessLeft:sessLeft};
- window.__volReset=function(){volMap=null};
+ window.__volReset=function(){volReset()};
  window.spAmount=sub=>{const p=prog(sub);return p.tot?perSess(sub):0};
 })();
 
