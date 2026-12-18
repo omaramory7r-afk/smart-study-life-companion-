@@ -435,6 +435,13 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 <section id="subj" class="sec">
   <h2>صفحة المادة</h2>
   <div class="card"><div class="row"><select id="spSub" class="fit"></select></div><div id="spHead"></div></div>
+  <div class="card" id="spDocs"><h3>محاضرات المادة</h3>
+    <div class="mut">ضيف محاضرات المادة دي من محفوظاتك أو ارفعها هنا. الحساب والامتحان الشامل بيستخدموا الملفات اللي ضفتها هنا بس.</div>
+    <div class="row"><input type="file" id="spUp" accept=".pdf,.txt,.md" multiple></div>
+    <div class="row"><select id="spPick" class="fit"></select><button class="fit ghost sm" id="spAdd">ضيف من محفوظاتي</button></div>
+    <div class="mut" id="spUpSt"></div>
+    <div id="spDocsList"></div>
+    <div class="mut" id="spDocsSum"></div></div>
   <div class="card" id="spProg"><h3>خطة المنهج</h3>
     <div class="mut">حدّد فصول المادة أو وحداتها وعدد صفحات كل واحد. كل جلسة بتاخد جزء، والكارت بيقولك خلّصت كام في المية.</div>
     <div class="row"><input id="spChN" placeholder="الفصل أو الوحدة"><input id="spChP" type="number" inputmode="numeric" placeholder="صفحات" class="fit"><button class="fit" id="spChAdd">أضف</button></div>
@@ -756,11 +763,13 @@ function hmWord(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),mi=m%60,
 async function volLoad(){
  if(volBusy)return;volBusy=true;
  try{
-  const ds=(await LIB.all('docs'))||[],m={};
-  ds.forEach(d=>{
-   const s=subs.map(x=>x.n).find(n=>subMatch(d.name,n));if(!s)return;
-   const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
-   m[s]=m[s]||{pages:0,files:0};m[s].pages+=pg;m[s].files++;
+  const ds=(await LIB.all('docs'))||[],m={},sb=(window.subDocs&&window.subDocs.all)?window.subDocs.all():{};
+  Object.keys(sb).forEach(sub=>{
+   (sb[sub]||[]).forEach(id=>{
+    const d=ds.find(x=>x.id===id);if(!d)return;
+    const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
+    m[sub]=m[sub]||{pages:0,files:0};m[sub].pages+=pg;m[sub].files++;
+   });
   });
   volCache=m;
  }catch(e){volCache={}}
@@ -1343,7 +1352,9 @@ function subMatch(name,sub){const a=normAr(name||''),b=normAr(sub||'');if(!b)ret
  const bare=b.replace(/^ال/,'');
  return bare.length>=3&&bare!==b&&a.indexOf(bare)>=0}
 async function subPack(sub){
- const ds=((await LIB.all('docs'))||[]).filter(d=>d.text&&String(d.text).trim()&&subMatch(d.name,sub));
+ const all=(await LIB.all('docs'))||[];
+ const ids=(window.subDocs&&window.subDocs.list)?window.subDocs.list(sub):[];
+ const ds=ids.map(id=>all.find(d=>d.id===id)).filter(d=>d&&d.text&&String(d.text).trim());
  const its=((await LIB.all('items'))||[]).filter(x=>x.type==='quiz'&&subMatch(x.name,sub));
  const qs=[];its.forEach(x=>((x.data&&x.data.questions)||[]).forEach(q=>{if(q&&q.q)qs.push(q)}));
  const cards=(store.get('cards',[])||[]).filter(c=>subMatch(c.sub||'',sub));
@@ -1368,11 +1379,11 @@ async function startSubExam(){
  let pack={ds:[],qs:[],cards:[]};
  try{pack=await subPack(sub)}catch(e){}
  const txt=pack.ds.map(d=>'['+d.name+']\n'+d.text).join('\n\n');
- const list=[];let gen=0;
+ const list=[];let gen=0,droppedN=0;
  if(txt.trim().length>=80&&navigator.onLine&&store.get('apiK','')){
   try{
    const g=await groundedGen(pack.ds.map(d=>({name:d.name,text:d.text,pages:d.pages||null})),N,'mixed',sub,st);
-   g.qs.forEach(q=>list.push(q));gen=g.qs.length;
+   g.qs.forEach(q=>list.push(q));gen=g.qs.length;droppedN=g.dropped;
    if(g.dropped)st.textContent='شال '+nAr(g.dropped)+' سؤال لأن اقتباسه مش موجود في الملفات.';
   }catch(e){st.textContent='اتولّد '+nAr(gen)+' سؤال: '+errMsg(e)}
  }
@@ -1380,8 +1391,9 @@ async function startSubExam(){
  const seen={},use=[];
  list.forEach(q=>{const k=normAr(q.q||'');if(!k||seen[k])return;seen[k]=1;use.push(q)});
  if(!use.length){
-  st.textContent=txt.trim()?'مقدرتش أولّد أسئلة دلوقتي (محتاج نت ومفتاح Gemini). ارفع أسئلة محفوظة للمادة دي، أو اعمل اختبار من نصها الأول.'
-   :'مفيش حاجة محفوظة للمادة دي. ارفع ملفات '+sub+' في «محفوظاتي» أو اعمل اختبار من نصها الأول، وبعدها الامتحان الشامل هيجيب منهم.';
+  st.textContent=droppedN?('جربت '+nAr(droppedN)+' سؤال وكلهم اتشالوا لأن اقتباسهم مش موجود في الملفات — جرّب تاني.')
+   :txt.trim()?'مقدرتش أولّد أسئلة دلوقتي (محتاج نت ومفتاح Gemini). ارفع أسئلة محفوظة للمادة دي، أو اعمل اختبار من نصها الأول.'
+   :'مفيش محاضرات للمادة دي. ضيفها من صفحة المادة ← كارت «محاضرات المادة»، وبعدها الامتحان الشامل هيجيب منها.';
   return}
  const pick2=use.slice(0,N);
  st.textContent='الامتحان جاهز: '+qWord(pick2.length)+(gen?' ('+nAr(gen)+' من ملفاتك بمصدرها)':'')+(pack.qs.length?' + من اختباراتك المحفوظة':'');
@@ -2389,7 +2401,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.26', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.27', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -5277,8 +5289,8 @@ self.onmessage = function(ev){
   const sub=curSub();if(!sub){el.innerHTML='';return}
   if(!volReady){el.innerHTML='<h3>حجم المادة</h3><div class="mut">بجمع صفحات ملفات '+esc(sub)+'…</div>';if(!volBusy)volLoad();return}
   const r=volFor(sub);
-  if(!r.pages){el.innerHTML='<h3>حجم المادة</h3><div class="mut">لسه مفيش ملفات للمادة دي في محفوظاتي ولا خطة منهج. ارفع محاضرات '+esc(sub)+' أو حدّد فصولها وعدد صفحاتها، وأنا أحسب الوقت اللي محتاجاه.</div>';return}
-  const src=r.files?('من '+nAr(r.files)+' ملف في محفوظاتي · '+nAr(r.pages)+' صفحة'):('من خطة المنهج · '+nAr(r.pages)+' صفحة');
+  if(!r.pages){el.innerHTML='<h3>حجم المادة والوقت الفاضل</h3><div class="mut">لسه مفيش محاضرات للمادة دي. ضيفها من كارت «محاضرات المادة» اللي فوق (من محفوظاتك أو ارفعها)، وأنا أحسب الوقت اللي محتاجاه من صفحاتها.</div>';return}
+  const src=r.files?('من '+nAr(r.files)+' ملف ضفتهم للمادة · '+nAr(r.pages)+' صفحة'):('من خطة المنهج · '+nAr(r.pages)+' صفحة');
   let verdict='';
   if(r.d==null)verdict='<span class="pill">حدّد تاريخ امتحان '+esc(sub)+' عشان أعرف هتلحق ولا لأ</span>';
   else if(!r.left)verdict='<span class="pill" style="background:#1E9E4A;color:#fff">خلصت المادة ✓</span>';
@@ -5321,6 +5333,56 @@ self.onmessage = function(ev){
   toast(g===0?'الفصل هيرجع بعد ١٠ دقايق':'المراجعة الجاية '+fmtDue(it.due));
   return it;
  }
+
+ /* ===== محاضرات المادة: مجموعة صريحة لكل مادة، مفيش مطابقة أسماء ===== */
+ const SBD='subDocs';
+ const sbAll=()=>{const o=store.get(SBD,{});return (o&&typeof o==='object')?o:{}};
+ const sb=sub=>Array.isArray(sbAll()[sub])?sbAll()[sub]:[];
+ function sbSet(sub,arr){const o=sbAll();o[sub]=arr;store.set(SBD,o)}
+ let libDocs=null;
+ async function allDocs(force){if(libDocs&&!force)return libDocs;try{libDocs=(await LIB.all('docs'))||[]}catch(e){libDocs=[]}return libDocs}
+ function docPages(d){return (d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800))}
+ async function sbRender(sub){
+  const list=$('#spDocsList'),sum=$('#spDocsSum'),pick=$('#spPick');
+  if(!list)return;
+  if(!sub){list.innerHTML='';if(sum)sum.textContent='';if(pick)pick.innerHTML='';return}
+  const all=await allDocs(true),ids=sb(sub);
+  const mine=ids.map(id=>all.find(d=>d.id===id)).filter(Boolean);
+  const pages=mine.reduce((t,d)=>t+docPages(d),0);
+  const miss=ids.length-mine.length;
+  const sug=all.filter(d=>ids.indexOf(d.id)<0&&subMatch(d.name,sub));
+  const rest=all.filter(d=>ids.indexOf(d.id)<0);
+  list.innerHTML=mine.length?mine.map(d=>
+   '<div class="item"><span dir="auto"><b>'+esc(d.name)+'</b> <span class="mut">· '+nAr(docPages(d))+' صفحة</span></span><span><button class="ghost sm" data-spopen="'+esc(d.id)+'">افتح</button> <button class="ghost sm" data-spdel="'+esc(d.id)+'">شيل</button></span></div>').join('')
+   :'<div class="mut">لسه مفيش محاضرات للمادة دي. ضيفها من محفوظاتك أو ارفعها من هنا.</div>';
+  if(sum)sum.innerHTML='<b>'+nAr(mine.length)+' ملف</b> · <b>'+nAr(pages)+' صفحة</b>'+(miss?' · '+nAr(miss)+' ملف مش موجود في محفوظاتي':'')+
+   (sug.length?'<div style="margin-top:6px">مقترح من محفوظاتي (باسم المادة، مش محسوب لحد ما تضيفه): '+sug.map(d=>esc(d.name)).join('، ')+' <button class="ghost sm" id="spSugAll">ضيفهم كلهم</button></div>':'');
+  list.querySelectorAll('[data-spdel]').forEach(b=>b.onclick=()=>{const id=b.dataset.spdel;sbSet(sub,sb(sub).filter(x=>x!==id));libDocs=null;render();volReset()});
+  list.querySelectorAll('[data-spopen]').forEach(b=>b.onclick=()=>{if(typeof libOpenDoc==='function')libOpenDoc(b.dataset.spopen,'')});
+  const sa=$('#spSugAll');
+  if(sa)sa.onclick=()=>{const ids2=sb(sub).slice();sug.forEach(d=>{if(ids2.indexOf(d.id)<0)ids2.push(d.id)});sbSet(sub,ids2);libDocs=null;render();volReset();toast('اتضاف '+nAr(sug.length)+' ملف للمادة')};
+  if(pick)pick.innerHTML=rest.length?rest.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join(''):'<option value="">مفيش ملفات تانية في محفوظاتي</option>';
+ }
+ const spUp=$('#spUp');
+ if(spUp)spUp.onchange=async e=>{
+  const fs=[...e.target.files];if(!fs.length)return;
+  const sub=curSub();if(!sub){toast('اختار مادة الأول');return}
+  const st=$('#spUpSt');
+  const r=await readDocs(fs,st);
+  const ids=sb(sub).slice();
+  r.forEach(d=>{if(!d.text||!String(d.text).trim())return;
+   const id=hashStr(d.name+'|'+d.text.length+'|'+d.text.slice(0,300));
+   if(ids.indexOf(id)<0)ids.push(id)});
+  sbSet(sub,ids);e.target.value='';st.textContent='بقى للمادة '+nAr(ids.length)+' ملف.';
+  libDocs=null;render();volReset();
+ };
+ const spAdd=$('#spAdd');
+ if(spAdd)spAdd.onclick=async()=>{
+  const sub=curSub();if(!sub){toast('اختار مادة الأول');return}
+  const id=$('#spPick').value;if(!id){toast('مفيش ملفات في محفوظاتي تضيفها');return}
+  const ids=sb(sub).slice();if(ids.indexOf(id)<0)ids.push(id);
+  sbSet(sub,ids);libDocs=null;render();volReset();toast('اتضاف للمادة');
+ };
  function curSub(){const sel=$('#spSub');return sel&&sel.value?sel.value:''}
  function render(){
   const sel=$('#spSub');
@@ -5346,7 +5408,7 @@ self.onmessage = function(ev){
    '<div class="mut" style="margin-top:6px">الجلسات: '+nAr(doneWk)+' من '+nAr(wk.length)+' في الأسبوع'+(p.left&&sessLeft(sub)?' · كل جلسة '+nAr(perSess(sub))+' صفح':'')+'</div>'+
    (fc?'<div class="mut">الامتحان: '+(fc.d===0?'النهاردة':'بعد '+daysWord(fc.d))+(fc.pages?' · المادة محتاجة '+hmWord(fc.needMin)+' · عندك '+hmWord(fc.availMin)+' في '+sessWord(fc.rem)+(fc.left?(fc.ok?' · هتلحق':' · ناقص '+hmWord(fc.shortMin)):''):' · مفيش ملفات للمادة')+'</div>':'')+
    (se?'<div class="mut">آخر امتحان شامل: '+nAr(se.pc)+'٪ · '+qWord(se.n)+'</div>':'');
-  volRender();
+  volRender();sbRender(sub);
   /* الفصول */
   const L=chs(sub),cl=$('#spChList');
   if(cl){cl.innerHTML=L.length?L.map((c,i)=>{const d=Math.min(+c.done||0,+c.pages||0),full=(+c.pages||0)>0&&d>=+c.pages;
@@ -5405,6 +5467,7 @@ self.onmessage = function(ev){
   render();
  });
  window.spPage={render:render,prog:prog,perSess:perSess,chs:chs,addCh:addCh,autoRev:autoRev,gradeCh:gradeCh,revAll:revAll,sessLeft:sessLeft};
+ window.subDocs={all:sbAll,list:sb,set:sbSet};
  window.__volReset=function(){volReset()};
  window.spAmount=sub=>{const p=prog(sub);return p.tot?perSess(sub):0};
 })();
