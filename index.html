@@ -251,7 +251,8 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 <section id="quiz" class="sec">
   <h2>المعلم الذكي</h2>
   <div class="card"><div class="mut">ارفع ملف PDF أو نصًّا، أو الصق المحتوى. الأسئلة بتتولّد من نص الملفات نفسها، وكل سؤال معاه إجابته ومصدره (اسم الملف والصفحة) وتقدر تفتح الصفحة وتشوف مكان الإجابة.</div>
-    <div class="row"><input type="file" id="qf" accept=".pdf,.txt,.md" multiple></div>
+    <div class="row"><button class="ghost sm" id="qfBtn" style="width:100%">ارفع محاضرة</button></div>
+    <input type="file" id="qf" accept=".pdf,.txt,.md" multiple hidden>
     <textarea id="qs" placeholder="نص المحاضرة"></textarea>
     <div class="mut">عدد الأسئلة ونوعها</div><div class="row"><select id="qn"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>35</option><option>40</option><option>45</option></select><select id="qt"><option value="mixed">اختيار من متعدد ومقالي</option><option value="mcq">اختيار من متعدد</option><option value="essay">مقالي</option><option value="tf">صح أو خطأ</option><option value="all">متنوّع (اختيار وصح/خطأ ومقالي)</option></select></div>
     <div class="mut">وقت الاختبار</div>
@@ -275,7 +276,8 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 <section id="mind" class="sec">
   <h2>المحاضرات</h2>
   <div class="card"><div class="mut">ارفع ملفًا أو أكثر (PDF أو نص) وتُعالَج بالترتيب الظاهر، ويمكنك تحريكها بالأسهم أو حذفها. أو الصق النص أدناه.</div>
-    <div class="row"><input type="file" id="mf" accept=".pdf,.txt,.md" multiple></div>
+    <div class="row"><button class="ghost sm" id="mfBtn" style="width:100%">ارفع محاضرة</button></div>
+    <input type="file" id="mf" accept=".pdf,.txt,.md" multiple hidden>
     <textarea id="ms" placeholder="أو الصق النص هنا (يُعالَج بعد الملفات)"></textarea><div class="mut" id="mfs"></div><div id="fl"></div><div class="row"><select id="lb_sel"></select><button class="fit ghost sm" id="lb_add">أضف من المحفوظة</button></div></div>
   <div class="seg" id="seg"><button data-m="ex" class="on">شرح</button><button data-m="tr">ترجمة</button><button data-m="sm">ملخص وخريطة</button></div>
   <div class="mode" id="m-ex"><div class="card"><div class="mut">يشرح لك المعلم المحاضرة نقطة نقطة بأمثلة، ثم تسأله عمّا لم تفهمه.</div>
@@ -360,9 +362,11 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="seg" id="aseg" style="grid-template-columns:repeat(4,1fr)"><button data-m="chat" class="on">اسألني</button><button data-m="hw">واجب</button><button data-m="pj">مشروع</button><button data-m="pr">عرض</button></div>
   <div class="amode" id="a-chat">
     <div id="ch_l"></div>
-    <div class="card"><textarea id="ch_i" dir="auto" style="min-height:70px" placeholder="اسأل عن أي شيء…"></textarea>
-      <div class="row"><input type="file" id="ch_img" accept="image/*" multiple class="fit"></div>
+    <div class="card"><div class="mut">بيسأل في محاضراتك اللي ضفتها لكل مادة، وكل إجابة معاها مصدرها (ملف وصفحة).</div>
+      <div class="row"><select id="ch_sub" class="fit"></select></div>
+      <textarea id="ch_i" dir="auto" style="min-height:70px" placeholder="اسأل في محاضراتك…"></textarea>
       <div class="row"><button class="fit" id="ch_s2">إرسال</button><button class="ghost fit stopb">إيقاف</button><button class="ghost fit" id="ch_c">محادثة جديدة</button></div><div class="mut" id="ch_s"></div></div>
+    <div class="card" id="ch_mem"></div>
   </div>
   <div class="amode" id="a-hw" hidden>
     <div class="card"><div class="mut">الصق الواجب أو ارفعه (صورة أو PDF أو نص)، وسيحله المعلم خطوة بخطوة.</div>
@@ -777,7 +781,7 @@ async function volLoad(){
  volReady=true;volBusy=false;
  try{forecastRender();if(window.spPage)window.spPage.render()}catch(e){}
 }
-function volReset(){volCache={};volReady=false;volLoad()}
+function volReset(){volCache={};volReady=false;chatIdx=null;volLoad()}
 function fcOccsFor(sub){
  const d=examDays(sub);
  if(d==null||d<0)return {d:null,total:0,rem:0};
@@ -1254,6 +1258,7 @@ async function srcOpen(s){
 function loadPdf(file){return new Promise((res,rej)=>{const go=async()=>{try{pdfWorkerUrl();
  const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;const pages=[];for(let i=1;i<=pdf.numPages;i++){const c=await (await pdf.getPage(i)).getTextContent();pages.push(c.items.map(x=>x.str).join(' '))}res({text:pages.join('\n'),pages:pages,pdf:pdf,bytes:bytes})}catch(e){rej(e)}};
  go()})}
+const qfBtn=$('#qfBtn');if(qfBtn)qfBtn.onclick=()=>{const i=$('#qf');if(i)i.click()};
 $('#qf').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const r=(await readDocs(fs,$('#qst'))).filter(d=>d.text.trim()),b=Math.floor(12000/Math.max(r.length,1));
  qDocs=r.map(d=>({name:d.name,text:d.text,pages:d.pages||null,bytes:d.bytes||null,pdf:d.pdf||null}));
  qDocs.forEach(d=>{qDocMap[d.name]=d});
@@ -1416,6 +1421,7 @@ async function readDocs(files,st){const out=[];for(let i=0;i<files.length;i++){c
 function renderFiles(){$('#fl').innerHTML=docs.map((d,i)=>`<div class='item'><span dir='auto'>${i+1}. ${esc(d.name)}${d.err?' (تعذّرت قراءته'+(d.why?' — '+esc(d.why.slice(0,60)):'')+')':''}</span><span><button class='ghost sm' onclick='moveDoc(${i},-1)'>↑</button> <button class='ghost sm' onclick='moveDoc(${i},1)'>↓</button> <button class='ghost sm' onclick='delDoc(${i})'>حذف</button></span></div>`).join('')}
 function moveDoc(i,d){const j=i+d;if(j<0||j>=docs.length)return;[docs[i],docs[j]]=[docs[j],docs[i]];renderFiles()}
 function delDoc(i){docs.splice(i,1);renderFiles()}
+const mfBtn=$('#mfBtn');if(mfBtn)mfBtn.onclick=()=>{const i=$('#mf');if(i)i.click()};
 $('#mf').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const r=await readDocs(fs,$('#mfs'));docs=docs.concat(r);e.target.value='';renderFiles();$('#mfs').textContent=`تمت قراءة ${r.filter(x=>!x.err).length} من ${fs.length} ملف. تُعالَج بالترتيب الظاهر أدناه.`};
 const getDocs=()=>{const L=docs.filter(d=>d.text.trim()),p=$('#ms').value.trim();if(p)L.push({name:'النص المكتوب',text:p});return L};
 const lec=()=>{const L=getDocs(),b=Math.floor(12000/Math.max(L.length,1));return L.map((d,i)=>`[${i+1}] ${d.name}\n${cutAt(d.text,b)}`).join('\n\n')};
@@ -2168,19 +2174,127 @@ async function run(prompt,box,st,btn,o={}){const b=$(btn);b.disabled=true;st.tex
   if(o.save&&r.text)libSave(o.save,o.title||'',{raw:r.text});box.dataset.raw=r.text;box.innerHTML=md(r.text);st.textContent=(r.modelApplied?'تم — '+r.modelApplied:'تم')+(r.truncated?' (انقطع لطوله)':'')+(o.imgs&&o.imgs.length&&!(L&&L.images)?' — تعذّر إرسال الصور':'')}
  catch(e){if(e&&e.text){box.dataset.raw=e.text;box.innerHTML=md(e.text)}st.textContent=e&&e.code==='cancelled'?'تم الإيقاف':serr(e)}
  b.disabled=false}
+/* ---------- المساعد: إجابات من محاضراته بمصادرها، وذاكرة على الجهاز بس ---------- */
+const CHATK='chatHist',NOTEK='chatNotes';
+const chatHist=()=>{const a=store.get(CHATK,[]);return Array.isArray(a)?a:[]};
+const chatNotes=()=>{const a=store.get(NOTEK,[]);return Array.isArray(a)?a:[]};
+function chatSaveTurns(){try{store.set(CHATK,turns.slice(-200).map(t=>({role:t.role,content:String(t.content||'').slice(0,4000)})))}catch(e){}}
+let chatIdx=null;
+async function chatIndex(){
+ if(chatIdx)return chatIdx;
+ try{
+  const all=(await LIB.all('docs'))||[],sb=(window.subDocs&&window.subDocs.all)?window.subDocs.all():{};
+  const byId={};all.forEach(d=>byId[d.id]=d);
+  const out=[];
+  Object.keys(sb).forEach(sub=>(sb[sub]||[]).forEach(id=>{
+   const d=byId[id];if(!d||!String(d.text||'').trim())return;
+   const ps=(d.pages&&d.pages.length)?d.pages:[d.text];
+   ps.forEach((t,i)=>{
+    const x=String(t||'').replace(/\s+/g,' ').trim();
+    if(x.length<80)return;
+    out.push({sub:sub,doc:d.name,page:(d.pages&&d.pages.length)?i+1:0,text:cutAt(x,1600)});
+   });
+  }));
+  chatIdx=out;
+ }catch(e){chatIdx=[]}
+ return chatIdx;
+}
+function chatPick(idx,q,k){
+ const words=new Set(gFold(q).split(' ').filter(w=>w.length>=3));
+ if(!words.size)return [];
+ return idx.map(c=>{const ws=new Set(gFold(c.text).split(' '));let sc=0;words.forEach(w=>{if(ws.has(w))sc++});return {c:c,sc:sc}})
+  .filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,k).map(x=>x.c);
+}
+function progressBlock(){
+ const rows=subs.map(x=>{
+  const d=examDays(x.n),v=(typeof volFor==='function'&&volReady)?volFor(x.n):null;
+  return x.n+(d==null?'':' — الامتحان بعد '+nAr(d)+' يوم')+(v&&v.pages?' — '+nAr(v.done)+'/'+nAr(v.pages)+' صفحة':'')+(v&&v.pages&&v.left?(v.ok?' — هيلحق':' — ناقص'):'');
+ });
+ const qs=(store.get('qScores',[])||[]).slice(-4).map(x=>nAr(x.pc)+'%');
+ const sx=store.get('subExam',{})||{};
+ const sxr=Object.keys(sx).map(k=>k+' '+nAr(sx[k].pc)+'%');
+ return 'المواد: '+(rows.join(' · ')||'مفيش')+'\nآخر نتايج الاختبارات: '+(qs.join('، ')||'مفيش')+'\nآخر امتحان شامل: '+(sxr.join('، ')||'مفيش');
+}
+function chatMemRender(){
+ const el=$('#ch_mem');if(!el)return;
+ const ns=chatNotes();
+ el.innerHTML='<h3>اللي التطبيق عارفه عنك <span class="mut" style="font-size:12px">على جهازك بس</span></h3>'+
+  '<div class="mut" style="white-space:pre-wrap;line-height:1.9">'+esc(progressBlock())+'</div>'+
+  '<div style="margin-top:10px"><b>ملاحظات</b>'+(ns.length?' ('+nAr(ns.length)+')':'')+'</div>'+
+  (ns.length?ns.map((n,i)=>'<div class="item"><span dir="auto">'+esc(n.t)+'</span><button class="x" data-nx="'+i+'">×</button></div>').join(''):'<div class="mut">مفيش ملاحظات لسه.</div>')+
+  '<div class="row" style="margin-top:8px"><button class="ghost sm fit" id="ch_ndel">امسح كل الملاحظات</button><button class="ghost sm fit" id="ch_hdel">امسح المحادثة</button></div>'+
+  '<div class="mut" style="margin-top:6px">مش بنسأل عن تليفون ولا عنوان، ولو ورد حاجة زي كده مش بتتخزن.</div>';
+ const d1=$('#ch_ndel');if(d1)d1.onclick=()=>{store.set(NOTEK,[]);chatMemRender();toast('اتمسحت الملاحظات')};
+ const d2=$('#ch_hdel');if(d2)d2.onclick=()=>{store.set(CHATK,[]);turns=[];$('#ch_l').innerHTML='';chatMemRender();toast('اتمسحت المحادثة')};
+ el.querySelectorAll('[data-nx]').forEach(b=>b.onclick=()=>{const a=chatNotes();a.splice(+b.dataset.nx,1);store.set(NOTEK,a);chatMemRender()});
+}
+function chatScopeRender(){
+ const sel=$('#ch_sub');if(!sel)return;
+ const cur=sel.value;
+ sel.innerHTML='<option value="">كل المواد</option>'+subs.map(x=>'<option value="'+esc(x.n)+'">'+esc(x.n)+'</option>').join('');
+ if(cur&&Array.from(sel.options).some(o=>o.value===cur))sel.value=cur;
+}
+function chatRestore(){
+ const h=chatHist();
+ turns=h.map(x=>({role:x.role,content:x.content}));
+ const box=$('#ch_l');if(!box)return;
+ box.innerHTML='';
+ h.forEach(m=>{const d=addMsg(m.role==='user'?'u':'a','');if(m.role==='user')d.textContent=m.content;else d.innerHTML=md(m.content)});
+ chatMemRender();
+}
+const CHAT_RULES='أنت معلم الطالب الخاص. عندك: بياناته الدراسية، ملاحظات قصيرة عنه، ومقتطفات من محاضراته. أجب بالعربية المصرية الواضحة، بفقرة قصيرة أو نقاط، وبأسلوب معلم مش محاضرة.\nقواعد:\n- استخدم المقتطفات كأساس للإجابة لو فيها اللي يجاوب. لو مفيش مقتطف يخص السؤال، قول إن الحاجة دي مش في محاضراته واشرحها شرحًا عامًا.\n- اربط الإجابة بحالته لو يفيد (امتحانه قريب، نتيجته ضعيفة في حاجة، ناقصه صفحات).\n- اذكر أرقام المقتطفات اللي استخدمتها، وانقل لكل واحد جملة حرفية من المقتطف نفسه.\n- اكتب ملاحظات قصيرة جديدة عن الطالب بس لو قال حاجة تخص دراسته وليست موجودة في ملاحظاته (٠ إلى ٣).\n- ممنوع تسأل عن رقم تليفون أو عنوان أو إيميل أو رقم قومي، وممنوع تخزنهم.\nأعد JSON فقط: {"answer":"...","sources":[{"n":1,"quote":"جملة حرفية من المقتطف رقم ١"}],"notes":["ملاحظة قصيرة"]}';
 let turns=[],busy=false;
 function addMsg(k,t){const d=document.createElement('div');d.className='msg '+k;d.dir='auto';if(k==='u')d.textContent=t;else d.innerHTML=t;$('#ch_l').appendChild(d);d.scrollIntoView({block:'nearest'});return d}
-async function chatSend(text){text=(text||$('#ch_i').value).trim();if(!text||busy)return;const imgs=[...$('#ch_img').files];$('#ch_i').value='';$('#ch_img').value='';busy=true;$('#ch_s').textContent='';
- addMsg('u',text+(imgs.length?`\n[${imgs.length} صورة مرفقة]`:''));turns.push({role:'user',content:text});const el=addMsg('a','<span class="mut">يفكر…</span>');
- try{const s=await getSample();ctl=new AbortController();const L=imgs.length?await s.limits():null;let t=turns.slice(-20);if(t[0].role==='assistant')t=t.slice(1);
-  const r=await s([{role:'user',content:RULES},...t],{...aiOpts('medium'),cache:false,signal:ctl.signal,...(L&&L.images?{images:imgs}:{}),onText:({text})=>{el.innerHTML=md(text);el.scrollIntoView({block:'nearest'})}});
-  turns.push({role:'assistant',content:r.text});el.innerHTML=md(r.text)+(r.modelApplied?'<div class="mut" style="margin-top:6px">'+r.modelApplied+'</div>':'')+(r.truncated?'<div class="mut">انقطع الرد لطوله، اكتب «أكمل».</div>':'');
-  if(imgs.length&&!(L&&L.images))$('#ch_s').textContent='تعذّر إرسال الصور هنا، أُرسل النص فقط.'}
- catch(e){if(e&&e.code==='cancelled'&&e.text){turns.push({role:'assistant',content:e.text});el.innerHTML=md(e.text)}else{turns.pop();if(e&&e.code==='cancelled')el.remove();else el.innerHTML='<span class="mut">'+esc(serr(e))+'</span>'}}
+async function chatSend(text){
+ text=(text||$('#ch_i').value).trim();if(!text||busy)return;
+ $('#ch_i').value='';busy=true;$('#ch_s').textContent='';
+ addMsg('u',text);turns.push({role:'user',content:text});chatSaveTurns();
+ const el=addMsg('a','<span class="mut">بيدور في محاضراتك…</span>');
+ try{
+  const idx=await chatIndex();
+  const scope=$('#ch_sub')?$('#ch_sub').value:'';
+  const pool=scope?idx.filter(c=>c.sub===scope):idx;
+  const hits=chatPick(pool,text,6);
+  const prev=turns.slice(-7,-1).map(t=>(t.role==='user'?'الطالب: ':'أنت: ')+String(t.content).slice(0,300)).join('\n');
+  const ns=chatNotes().map(x=>'- '+x.t).join('\n');
+  const prompt=CHAT_RULES+'\n\nحالته:\n'+progressBlock()+'\nملاحظاتك عنه:\n'+(ns||'مفيش')+
+   (prev?'\nآخر الحوار:\n'+prev:'')+
+   '\n\n'+(hits.length?('المقتطفات من محاضراته:\n'+hits.map((c,i)=>'['+(i+1)+'] ('+c.doc+(c.page?' — صفحة '+c.page:'')+') '+c.text).join('\n\n')):'مفيش مقتطف مطابق في محاضراته.')+
+   '\n\nسؤال الطالب: '+text;
+  const sm=await getSample();ctl=new AbortController();
+  const r=await sm.json(prompt,{...aiOpts('medium'),signal:ctl.signal});
+  const srcs=[];
+  (Array.isArray(r.sources)?r.sources:[]).forEach(x=>{
+   const n=+((x&&x.n)||0),c=hits[n-1];if(!c)return;
+   const quote=String((x&&x.quote)||'').trim();
+   if(!gHas(c.text,quote))return;
+   if(srcs.some(y=>y.doc===c.doc&&y.page===c.page&&y.quote===quote))return;
+   srcs.push({doc:c.doc,page:c.page,quote:quote});
+  });
+  const fresh=(Array.isArray(r.notes)?r.notes:[]).filter(x=>typeof x==='string'&&x.trim().length>3&&x.trim().length<160)
+   .filter(x=>!/\d{7,}|@|تليفون|موبايل|واتس|عنوان السكن|الرقم القومي|باسبور/.test(x));
+  if(fresh.length){
+   const a=chatNotes();
+   fresh.slice(0,3).forEach(t=>{const v=t.trim().slice(0,160);if(!a.some(y=>y.t===v))a.push({t:v,at:Date.now()})});
+   store.set(NOTEK,a.slice(-40));chatMemRender();
+  }
+  const ans=String(r.answer||'').trim()||'مفيش إجابة.';
+  el.innerHTML=md(ans)+
+   (srcs.length?'<div class="srcwrap">'+srcs.map((x,i)=>'<div class="qsrc"><span>من <b dir="auto">'+esc(x.doc)+'</b>'+(x.page?' — صفحة '+nAr(x.page):'')+'</span><button class="ghost sm" data-chsrc="'+i+'">'+(x.page?'افتح الصفحة':'افتح المصدر')+'</button></div>').join('')+'</div>':'')+
+   (hits.length?'':'<div class="mut" style="margin-top:6px">مفيش مقتطف من محاضراتك يخص السؤال ده.</div>');
+  el.querySelectorAll('[data-chsrc]').forEach(b=>b.onclick=()=>srcOpen(srcs[+b.dataset.chsrc]));
+  turns.push({role:'assistant',content:ans});chatSaveTurns();
+  $('#ch_s').textContent='';
+ }
+ catch(e){
+  if(e&&e.code==='cancelled'){el.remove();turns.pop();chatSaveTurns()}
+  else el.innerHTML='<span class="mut">'+esc(serr(e))+'</span>';
+ }
  busy=false}
 $('#ch_s2').onclick=()=>chatSend();
+try{chatScopeRender();chatRestore()}catch(e){}
 $('#ch_i').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(hover:hover)').matches){e.preventDefault();chatSend()}};
-$('#ch_c').onclick=()=>{turns=[];$('#ch_l').innerHTML='';$('#ch_s').textContent=''};
+$('#ch_c').onclick=()=>{turns=[];$('#ch_l').innerHTML='';$('#ch_s').textContent='';chatSaveTurns();chatMemRender();toast('محادثة جديدة')};
 $('#hw_g').onclick=async()=>{let c;try{c=await collect([...$('#hw_f').files])}catch(e){return $('#hw_st').textContent='تعذّرت قراءة الملف، الصق النص يدويًا.'}
  const q=($('#hw_t').value+'\n'+c.txt).trim();if(!q&&!c.imgs.length)return toast('أضف الواجب أولًا');$('#hw_r').hidden=false;
  await run(`أنت معلم خبير${$('#hw_s').value.trim()?' في '+$('#hw_s').value.trim():''}. احلّ الواجب التالي حلًّا كاملًا ودقيقًا. الأسلوب المطلوب: ${$('#hw_m').value}. اللغة: ${$('#hw_l').value}. اذكر المعطيات والمطلوب، ثم الحل خطوة بخطوة مع تعليل كل خطوة، ثم الإجابة النهائية بوضوح، ثم راجع حلّك للتأكد من صحته. إن كانت المعطيات ناقصة أو غامضة فاذكر الافتراضات التي اعتمدتها.${c.imgs.length?' الواجب مرفق كصور.':''}\nالواجب:\n${q.slice(0,40000)}`,$('#hw_o'),$('#hw_st'),'#hw_g',{imgs:c.imgs,effort:'high',save:'hw',title:$('#hw_s').value.trim()})};
@@ -2402,7 +2516,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.28', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.29', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
