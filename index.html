@@ -1194,7 +1194,8 @@ async function srcOpen(s){
  const paint=async()=>{
   h.textContent=String(d.name)+(d.pages&&d.pages.length?' — صفحة '+nAr(pg):'');
   body.innerHTML='<div class="mut">جارٍ عرض الصفحة…</div>';
-  if(!pdf){body.innerHTML='<div class="mut" style="text-align:start">الملف ده نصّي بدون صفحات، فمفيش صورة أعرضها.'+(hl?'<div style="margin-top:8px" dir="auto">الاقتباس: '+esc(hl)+'</div>':'')+'</div>';return}
+  if(!pdf){const hasPages=!!(d.pages&&d.pages.length);
+   body.innerHTML='<div class="mut" style="text-align:start">'+(hasPages?'الملف ده محفوظ كنص بدون نسخة PDF، فمفيش صورة صفحة أعرضها.':'الملف ده نصّي بدون صفحات.')+(hl?'<div style="margin-top:8px" dir="auto">الاقتباس: '+esc(hl)+'</div>':'')+'</div>';return}
   try{
    const u=await pageImgHL(pdf,pg,hl);
    body.innerHTML='<img alt="" style="max-width:100%;border-radius:10px" src="'+u+'">'+(hl?'<div class="mut" dir="auto" style="margin-top:8px;text-align:start">الاقتباس: '+esc(hl)+'</div>':'');
@@ -1303,7 +1304,10 @@ $('#qg').onclick=async()=>{
 
 /* ---------- امتحان شامل في مادة: من كل اللي محفوظ فيها ---------- */
 const SXC='subExam';
-function subMatch(name,sub){const a=normAr(name||''),b=normAr(sub||'');return !!b&&a.indexOf(b)>=0}
+function subMatch(name,sub){const a=normAr(name||''),b=normAr(sub||'');if(!b)return false;
+ if(a.indexOf(b)>=0)return true;
+ const bare=b.replace(/^ال/,'');
+ return bare.length>=3&&bare!==b&&a.indexOf(bare)>=0}
 async function subPack(sub){
  const ds=((await LIB.all('docs'))||[]).filter(d=>d.text&&String(d.text).trim()&&subMatch(d.name,sub));
  const its=((await LIB.all('items'))||[]).filter(x=>x.type==='quiz'&&subMatch(x.name,sub));
@@ -5254,10 +5258,8 @@ self.onmessage = function(ev){
   if(volBusy)return;volBusy=true;
   try{
    const ds=(await LIB.all('docs'))||[],m={};
-   const bare=n=>{const a=normAr(n||'');return a.replace(/^ال/,'')};
-   const vMatch=(name,sub)=>subMatch(name,sub)||(bare(sub).length>=3&&normAr(name).indexOf(bare(sub))>=0);
    ds.forEach(d=>{
-    const s=subs.map(x=>x.n).find(n=>vMatch(d.name,n));if(!s)return;
+    const s=subs.map(x=>x.n).find(n=>subMatch(d.name,n));if(!s)return;
     const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
     m[s]=m[s]||{pages:0,files:0};m[s].pages+=pg;m[s].files++;
    });
