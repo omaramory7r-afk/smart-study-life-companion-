@@ -437,7 +437,8 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card"><div class="row"><select id="spSub" class="fit"></select></div><div id="spHead"></div></div>
   <div class="card" id="spDocs"><h3>محاضرات المادة</h3>
     <div class="mut">ضيف محاضرات المادة دي من محفوظاتك أو ارفعها هنا. الحساب والامتحان الشامل بيستخدموا الملفات اللي ضفتها هنا بس.</div>
-    <div class="row"><input type="file" id="spUp" accept=".pdf,.txt,.md" multiple></div>
+    <div class="row"><button class="ghost sm" id="spUpBtn" style="width:100%">ارفع محاضرة</button></div>
+    <input type="file" id="spUp" accept=".pdf,.txt,.md" multiple hidden>
     <div class="row"><select id="spPick" class="fit"></select><button class="fit ghost sm" id="spAdd">ضيف من محفوظاتي</button></div>
     <div class="mut" id="spUpSt"></div>
     <div id="spDocsList"></div>
@@ -2401,7 +2402,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.27', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.28', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -5363,7 +5364,8 @@ self.onmessage = function(ev){
   if(sa)sa.onclick=()=>{const ids2=sb(sub).slice();sug.forEach(d=>{if(ids2.indexOf(d.id)<0)ids2.push(d.id)});sbSet(sub,ids2);libDocs=null;render();volReset();toast('اتضاف '+nAr(sug.length)+' ملف للمادة')};
   if(pick)pick.innerHTML=rest.length?rest.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join(''):'<option value="">مفيش ملفات تانية في محفوظاتي</option>';
  }
- const spUp=$('#spUp');
+ const spUp=$('#spUp'),spUpBtn=$('#spUpBtn');
+ if(spUpBtn)spUpBtn.onclick=()=>{if(spUp)spUp.click()};
  if(spUp)spUp.onchange=async e=>{
   const fs=[...e.target.files];if(!fs.length)return;
   const sub=curSub();if(!sub){toast('اختار مادة الأول');return}
@@ -5373,7 +5375,9 @@ self.onmessage = function(ev){
   r.forEach(d=>{if(!d.text||!String(d.text).trim())return;
    const id=hashStr(d.name+'|'+d.text.length+'|'+d.text.slice(0,300));
    if(ids.indexOf(id)<0)ids.push(id)});
-  sbSet(sub,ids);e.target.value='';st.textContent='بقى للمادة '+nAr(ids.length)+' ملف.';
+  sbSet(sub,ids);e.target.value='';
+  const added=r.filter(d=>d.text&&String(d.text).trim()).map(d=>d.name);
+  st.textContent=added.length?('اتضاف للمادة: '+added.join('، ')+' · بقى للمادة '+nAr(ids.length)+' ملف.'):'تعذّرت قراءة الملف — جرّب ملف PDF أو نص.';
   libDocs=null;render();volReset();
  };
  const spAdd=$('#spAdd');
