@@ -179,6 +179,8 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 .qsheet-t{font-family:Amiri,serif;font-size:20px;line-height:2;color:#E7EAF3;max-height:30vh;overflow:auto;margin-bottom:12px}
 .qsrc{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--mut)}
 .qsrc b{color:var(--tx)}
+.rbig{font-size:44px;font-weight:700;line-height:1.15}
+.rrow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px}
 .qflash{background:rgba(242,177,52,.22)!important;border-radius:6px}
 #lb_l mark,#lb_v mark{background:rgba(242,177,52,.35);color:inherit;border-radius:3px;padding:0 1px}
 #lb_doc .ln{cursor:pointer;border-radius:6px;padding:1px 4px}
@@ -204,6 +206,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
   <div class="card ayah"><div class="mut">آية تتجدد في كل مرة</div><p id="ay" data-nt></p><div class="mut" id="ar"></div><button class="ghost sm" id="ayN">آية أخرى</button></div>
   <div class="card"><div class="mut">الصلاة القادمة</div><div class="big" id="nextP">—</div><div class="mut" id="nextC"></div></div>
   <div class="card" id="streakCard"></div>
+  <div class="card" id="readyCard"></div>
   <div id="fcCard"></div>
   <div id="planDrift"></div>
   <div class="card" id="khatHome"></div>
@@ -439,6 +442,7 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
 <section id="subj" class="sec">
   <h2>صفحة المادة</h2>
   <div class="card"><div class="row"><select id="spSub" class="fit"></select></div><div id="spHead"></div></div>
+  <div class="card" id="spReady"></div>
   <div class="card" id="spDocs"><h3>محاضرات المادة</h3>
     <div class="mut">ضيف محاضرات المادة دي من محفوظاتك أو ارفعها هنا. الحساب والامتحان الشامل بيستخدموا الملفات اللي ضفتها هنا بس.</div>
     <div class="row"><button class="ghost sm" id="spUpBtn" style="width:100%">ارفع محاضرة</button></div>
@@ -759,7 +763,7 @@ function fcPace(sub){                     /* معدّلك الحقيقي: جلس
  }
  return days?done/days:null}
 /* ---------- حجم المادة: مصدر واحد للحكم «هتلحق ولا لأ» ---------- */
-let volCache={},volReady=false,volBusy=false;
+let volCache={},volReady=false,volBusy=false,docSub={};
 function hmWord(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),mi=m%60,tail=mi?' و'+nAr(mi)+' دقيقة':'';
  if(!h)return nAr(mi)+' دقيقة';
  if(h===1)return 'ساعة'+tail;
@@ -769,19 +773,21 @@ async function volLoad(){
  if(volBusy)return;volBusy=true;
  try{
   const ds=(await LIB.all('docs'))||[],m={},sb=(window.subDocs&&window.subDocs.all)?window.subDocs.all():{};
+  docSub={};
   Object.keys(sb).forEach(sub=>{
    (sb[sub]||[]).forEach(id=>{
     const d=ds.find(x=>x.id===id);if(!d)return;
     const pg=(d.pages&&d.pages.length)?d.pages.length:Math.max(1,Math.round(String(d.text||'').length/1800));
     m[sub]=m[sub]||{pages:0,files:0};m[sub].pages+=pg;m[sub].files++;
+    if(d.name)docSub[d.name]=sub;
    });
   });
   volCache=m;
  }catch(e){volCache={}}
  volReady=true;volBusy=false;
- try{forecastRender();if(window.spPage)window.spPage.render()}catch(e){}
+ try{readyHome();forecastRender();if(window.spPage)window.spPage.render()}catch(e){}
 }
-function volReset(){volCache={};volReady=false;chatIdx=null;volLoad()}
+function volReset(){volCache={};volReady=false;chatIdx=null;volLoad();try{readyHome()}catch(e){}}
 function fcOccsFor(sub){
  const d=examDays(sub);
  if(d==null||d<0)return {d:null,total:0,rem:0};
@@ -806,6 +812,72 @@ function volFor(sub){
 }
 function volBasis(f){return f.basis==='measured'?('من معدّلك إنت: '+fcNum(f.pacePP)+' صفحة في الجلسة'):'بفرض ٨ دقايق للصفحة (لسه مفيش جلسات مكتملة)'}
 const fcNum=p=>nAr((Math.round(p*10)/10).toString());
+/* ---------- جاهزية الامتحان: من تدريبه هو بس ---------- */
+const PRAC='practice';
+function pracAll(){const o=store.get(PRAC,{});return (o&&typeof o==='object')?o:{}}
+function pracOf(sub){const a=pracAll();return (a[sub]&&typeof a[sub]==='object')?a[sub]:{}}
+function pracLog(sub,items){
+ if(!sub||!items||!items.length)return 0;
+ const all=pracAll(),m=all[sub]||{};
+ items.forEach(x=>{
+  const t=String(x.t||'عام').slice(0,60),o=m[t]||{n:0,ok:0};
+  o.n++;if(x.v>=0.5)o.ok++;o.at=Date.now();m[t]=o;
+ });
+ all[sub]=m;store.set(PRAC,all);return items.length;
+}
+function readiness(sub){
+ const pr=pracOf(sub),cut=Date.now()-60*864e5;
+ let n=0,ok=0;const topics=[];
+ Object.keys(pr).forEach(t=>{
+  const x=pr[t];if(!x||!x.n)return;
+  if(x.at&&x.at<cut)return;
+  n+=x.n;ok+=x.ok;topics.push({t:t,n:x.n,a:x.ok/x.n});
+ });
+ const acc=n?ok/n:null;
+ const cards=(store.get('cards',[])||[]).filter(c=>String(c.sub||'')===sub);
+ const recall=cards.length?cards.filter(c=>(+c.reps>=2)||(+c.ivl>=3)).length/cards.length:null;
+ const v=(typeof volFor==='function'&&volReady)?volFor(sub):null;
+ const cov=v&&v.pages?Math.min(1,v.done/v.pages):null;
+ const d=examDays(sub),target=75;
+ const conf=n>=30?'عالية':n>=12?'متوسطة':n>=8?'منخفضة':'';
+ let score=null;
+ if(acc!=null&&n>=8){
+  const base=0.55*acc+0.20*(recall==null?acc:recall)+0.25*(cov==null?acc:cov);
+  score=Math.max(0,Math.min(100,Math.round(base*100)));
+ }
+ const ranked=topics.filter(x=>x.n>=2).sort((a,b)=>a.a-b.a||b.n-a.n);
+ const weak=ranked.slice(0,3);
+ const below=ranked.filter(x=>x.a<target/100);
+ const need=score==null?null:(score>=target?0:(below.length?below.reduce((t,x)=>t+Math.max(1,Math.ceil((target-x.a*100)/10)),0):Math.max(1,Math.ceil((target-score)/10))));
+ return {sub:sub,score:score,n:n,acc:acc,recall:recall,cov:cov,d:d,weak:weak,need:need,conf:conf,target:target};
+}
+function readyLine(r){
+ if(r.score==null)return 'لسه مفيش تدريب كفاية في '+r.sub+': '+(r.n?('جاوبت '+nAr(r.n)+' سؤال بس'):'ما جاوبتش ولا سؤال')+'. اعمل اختبار أو امتحان شامل من محاضراتها، وبعدها أقولك نسبة جاهزيتك.';
+ const w=r.weak.length?r.weak.map(x=>x.t).join('، '):'مفيش موضوع ضعيف واضح';
+ const when=r.d==null?'':(r.d===0?' · الامتحان النهاردة':r.d===1?' · فاضل يوم':' · فاضل '+nAr(r.d)+' أيام');
+ const tail=r.need?(' · محتاج حوالي '+sessWord(r.need)+' تركيز على المواضيع دي'):' · جاهز للامتحان';
+ return 'أضعف المواضيع: '+w+when+tail;
+}
+function readyHTML(sub){
+ const r=readiness(sub);
+ const col=r.score==null?'var(--mut)':r.score>=75?'#1E9E4A':r.score>=50?'#D98A0B':'#D93036';
+ const meta=r.score==null?'':('من '+nAr(r.n)+' سؤال جاوبتهم'+(r.conf?' · ثقة '+r.conf:'')+(r.cov!=null?' · المنهج '+nAr(Math.round(r.cov*100))+'٪':'')+(r.acc!=null?' · دقة '+nAr(Math.round(r.acc*100))+'٪':''));
+ return '<div style="text-align:center"><div class="rbig" style="color:'+col+'">'+(r.score==null?'—':nAr(r.score)+'٪')+'</div>'+
+  '<div class="mut">'+(r.score==null?'مفيش بيانات كفاية':'جاهز للامتحان')+'</div></div>'+
+  '<div class="mut" style="margin-top:8px;line-height:1.9">'+esc(readyLine(r))+'</div>'+
+  (meta?'<div class="mut" style="margin-top:6px">'+meta+'</div>':'');
+}
+function readyHome(){
+ const el=$('#readyCard');if(!el)return;
+ const rows=subs.map(x=>({n:x.n,r:readiness(x.n)})).filter(o=>o.r.d!=null);
+ if(!rows.length){el.innerHTML='';return}
+ el.innerHTML='<h3>جاهزيتك للامتحانات</h3>'+rows.sort((a,b)=>a.r.d-b.r.d).map(o=>{
+  const r=o.r,col=r.score==null?'var(--mut)':r.score>=75?'#1E9E4A':r.score>=50?'#D98A0B':'#D93036';
+  return '<div class="rrow"><span><b>'+esc(o.n)+'</b> <span class="mut">'+(r.d===0?'امتحانه النهاردة':r.d===1?'امتحانه بكرة':'بعد '+nAr(r.d)+' أيام')+'</span></span>'+
+   '<span style="color:'+col+';font-weight:700;font-size:20px">'+(r.score==null?'—':nAr(r.score)+'٪')+'</span></div>'+
+   '<div class="mut" style="margin-bottom:6px">'+esc(readyLine(r))+'</div>'}).join('')+
+  '<div class="mut" style="margin-top:6px">الحساب من تدريبك إنت: دقة إجاباتك في المواضيع، مراجعة بطاقاتك، ونسبة المنهج اللي خلصتها.</div>';
+}
 /* ---------- الجدول بيتظبط لما امتحان يقرب: الأولوية للمادة اللي امتحانها أقرب ---------- */
 function planDriftCheck(){
  const box=$('#planDrift');if(box)box.innerHTML='';
@@ -1294,7 +1366,19 @@ function report(){qTimerStop();const s=$('#sc');s.hidden=false;s.scrollIntoView(
  results.forEach(r=>{const k=r.t||'عام';(T[k]=T[k]||{s:0,n:0});T[k].s+=r.v;T[k].n++});
  const rows=Object.entries(T).map(([k,v])=>({k,p:Math.round(v.s/v.n*100),n:v.n})),strong=rows.filter(r=>r.p>=70).sort((a,b)=>b.p-a.p),weak=rows.filter(r=>r.p<70).sort((a,b)=>a.p-b.p);
  s.innerHTML=`<div style='text-align:center'><div class='mut'>نسبتك في الاختبار</div><div style='font-size:64px;font-weight:700;line-height:1.15;color:${col}'>${pc}%</div><div style='font-size:20px;font-weight:700;color:${col}'>${lbl}</div><div class='mut'>${tot} من ${qn} سؤال</div>${qTimedOut?"<div class='mut' style='color:#D93036;font-weight:600'>خلص الوقت قبل ما تكمّل</div>":""}<div class='bar'><i style='width:${pc}%;background:${col}'></i></div></div><h3 class='gt'>نقاط قوتك</h3>${rlist(strong,'g','لا توجد مواضيع فوق 70% بعد، واصل المذاكرة.')}<h3 class='rt'>نقاط ضعفك</h3>${rlist(weak,'r','لا نقاط ضعف واضحة. أحسنت!')}<div id='ana' class='mut' style='margin-top:10px'>يحلل المعلم أداءك…</div>`;
- if(!qReported){qReported=true;const a=qScores();a.push({at:Date.now(),n:qn,pc:pc,sec:Math.max(1,Math.round((Date.now()-(qStartAt||Date.now()))/1000)),to:qTimedOut?1:0});store.set(QSC,a.slice(-50));qStatsRender()}
+ if(!qReported){qReported=true;const a=qScores();a.push({at:Date.now(),n:qn,pc:pc,sec:Math.max(1,Math.round((Date.now()-(qStartAt||Date.now()))/1000)),to:qTimedOut?1:0});store.set(QSC,a.slice(-50));qStatsRender();
+  try{
+   const seS=(window.__subExam&&window.__subExam.sub)||'';
+   const items=results.map(r=>{
+    let sub=seS;
+    if(!sub&&r.full&&r.full.src&&r.full.src.doc&&window.docSub)sub=window.docSub[r.full.src.doc]||'';
+    return {sub:sub,t:(r.t||'عام'),v:(r.v==null?0:r.v)};
+   }).filter(x=>x.sub);
+   const by={};items.forEach(x=>{(by[x.sub]=by[x.sub]||[]).push(x)});
+   let logged=0;Object.keys(by).forEach(sb=>{logged+=pracLog(sb,by[sb])});
+   if(logged){readyHome();try{if(window.spPage)window.spPage.render()}catch(e){}}
+  }catch(e){}
+ }
  try{window.bankScored&&window.bankScored(pc)}catch(e){}
  const se=window.__subExam;
  if(se){window.__subExam=null;
@@ -2473,6 +2557,7 @@ try{if(!store.get('updAt')||Date.now()-store.get('updAt')>864e5)setTimeout(()=>c
 setInterval(()=>{renderPray();check();renderPrayStat();prayTick();if(autoRebalance())renderLists()},15000);
 setTimeout(()=>{try{planDriftCheck()}catch(e){}},2500);
 setTimeout(()=>{try{volLoad()}catch(e){}},1200);
+try{readyHome()}catch(e){}
 try{syncAlarms()}catch(e){}
 
 /* ---------- الأذكار ---------- */
@@ -2516,7 +2601,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.29', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.30', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -5527,6 +5612,7 @@ self.onmessage = function(ev){
    (fc?'<div class="mut">الامتحان: '+(fc.d===0?'النهاردة':'بعد '+daysWord(fc.d))+(fc.pages?' · المادة محتاجة '+hmWord(fc.needMin)+' · عندك '+hmWord(fc.availMin)+' في '+sessWord(fc.rem)+(fc.left?(fc.ok?' · هتلحق':' · ناقص '+hmWord(fc.shortMin)):''):' · مفيش ملفات للمادة')+'</div>':'')+
    (se?'<div class="mut">آخر امتحان شامل: '+nAr(se.pc)+'٪ · '+qWord(se.n)+'</div>':'');
   volRender();sbRender(sub);
+  const rd=$('#spReady');if(rd)rd.innerHTML='<h3>جاهزيتك للامتحان</h3>'+readyHTML(sub);
   /* الفصول */
   const L=chs(sub),cl=$('#spChList');
   if(cl){cl.innerHTML=L.length?L.map((c,i)=>{const d=Math.min(+c.done||0,+c.pages||0),full=(+c.pages||0)>0&&d>=+c.pages;
