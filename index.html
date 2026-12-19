@@ -225,7 +225,10 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div id="genAsk"></div><div class="mut" id="genStart"></div>
   </div>
   <div class="card"><h3>امتحاناتك</h3>
-    <div class="row"><select id="exSub" class="fit"></select><input id="exDate" type="date"><button class="fit" id="exAdd">أضف</button></div>
+    <div class="row"><select id="exSub" class="fit"></select></div>
+    <div class="row"><input id="exDate" type="date"><input id="exTime" type="time" aria-label="ساعة الامتحان"></div>
+    <div class="row"><button class="fit" id="exAdd">أضف الامتحان</button></div>
+    <div class="mut">التاريخ والساعة. لو سبت الساعة فاضية، الامتحان بيتحسب على اليوم كله.</div>
     <div id="exL"></div>
     <div class="mut">الامتحان القريب بياخد نصيب أكبر من الجدول، والجدول بيفضل يوريك اللي فاتك.</div>
   </div>
@@ -601,7 +604,7 @@ function studyLeftTxt(ns){
 function openTab(t){try{if(t&&document.querySelector('nav button[data-t="'+t+'"]'))go(t)}catch(e){}}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.sec').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');scrollTo(0,0)});
 try{const h=(location.hash||'').replace('#','').trim();if(h)document.addEventListener('DOMContentLoaded',()=>openTab(h))}catch(e){}
-async function ai(prompt){const s=window.claude&&await claude.use('sample');if(!s)throw{code:'unavailable',message:'أضف مفتاح Gemini من الإعدادات أولًا.'};return s.json(prompt)}
+async function ai(prompt,o){const s=window.claude&&await claude.use('sample');if(!s)throw{code:'unavailable',message:'أضف مفتاح Gemini من الإعدادات أولًا.'};return s.json(prompt,o||{})}
 function errMsg(e){return e&&e.code==='not_granted'?'لم تُمنح صلاحية الذكاء الاصطناعي.':(e&&e.message)||'حدث خطأ، حاول مجددًا.'}
 
 /* ---------- الرئيسية: التحفيز ---------- */
@@ -635,12 +638,34 @@ const DAY0=864e5;
 const startOfToday=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime()};
 const bid=b=>b.d+'_'+b.start;
 function examNext(sub){const t=startOfToday();return exams.filter(x=>x.sub===sub&&x.at>=t).sort((a,b)=>a.at-b.at)[0]||null}
-function examDays(sub){const e=examNext(sub);return e?Math.round((e.at-startOfToday())/DAY0):null}
+/* الامتحان اللي ساعته لسه ما عدّتش — لكل حساب فيه وقت فاضل */
+function examNextF(sub){const now=Date.now();return exams.filter(x=>x.sub===sub&&x.at>=now).sort((a,b)=>a.at-b.at)[0]||null}
+function examDayDiff(at){const d=new Date(at);return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()-startOfToday())/DAY0)}
+function examDays(sub){const e=examNext(sub);return e?examDayDiff(e.at):null}
+/* ساعة الامتحان بالعربي: ٦:٣٠ م */
+function hm12(at){const d=new Date(at);let h=d.getHours();const ap=h<12?'ص':'م';h=h%12||12;return nAr(h)+':'+nAr(String(d.getMinutes()).padStart(2,'0'))+' '+ap}
+/* موعد الامتحان بالكلام: النهاردة الساعة ٦:٣٠ م · بكرة الساعة ٩:٠٠ ص · بعد ٣ أيام الساعة ١٢:٠٠ م */
+function examWhen(at,ht){if(at==null)return '';const d=examDayDiff(at),t=ht?(' الساعة '+hm12(at)):'',past=at<Date.now();
+ if(d<0)return 'عدّى';
+ if(d===0)return 'النهاردة'+t+(past?' — عدّى':'');
+ if(d===1)return 'بكرة'+t;
+ return 'بعد '+nAr(d)+' يوم'+t}
+/* الوقت الفاضل لحد الامتحان: دقايق وساعات لو قريب، وأيام لو بعيد */
+function examLeft(at){const ms=(at||0)-Date.now();if(!(ms>0))return '';const h=ms/36e5;
+ if(h<1)return 'فاضل '+nAr(Math.max(1,Math.round(ms/6e4)))+' دقيقة';
+ if(h<48)return 'فاضل '+hmWord(ms/6e4);
+ return 'فاضل '+daysWord(Math.max(1,Math.round(h/24)))}
+/* جلسة بتبدأ بعد ساعة الامتحان في يوم الامتحان نفسه مش بتتحسب */
+function examBlocks(sub,b){
+ const e=examNextF(sub);if(!e||!e.ht)return false;
+ if(e.at-Date.now()>7*DAY0)return false;
+ const d=new Date(e.at);if(d.getDay()!==b.d)return false;
+ return b.start>=d.getHours()*60+d.getMinutes()}
 /* الامتحان القريب بيرفع وزن المادة، فالجدول يميل ناحيتها */
 const EXAM_NEAR=7;
 const daysWord=n=>n===1?'يوم':n===2?'يومين':n<=10?nAr(n)+' أيام':nAr(n)+' يوم';
-function nearExam(){return subs.map(s=>({n:s.n,d:examDays(s.n)})).filter(x=>x.d!=null&&x.d>=0&&x.d<=EXAM_NEAR).sort((a,b)=>a.d-b.d)[0]||null}
-function subWeight(s){const d=examDays(s.n),b=s.w*gradeFactor(s.n);return b*(d==null?1:1+Math.max(0,(30-Math.min(d,30))/30)*2)}
+function nearExam(){return subs.map(s=>{const e=examNext(s.n);return {n:s.n,d:e?examDayDiff(e.at):null,at:e?e.at:null,ht:e?e.ht:0}}).filter(x=>x.d!=null&&x.d>=0&&x.d<=EXAM_NEAR).sort((a,b)=>a.d-b.d||a.at-b.at)[0]||null}
+function subWeight(s){const e=examNextF(s.n),b=s.w*gradeFactor(s.n);if(!e)return b;const h=Math.max(0,(e.at-Date.now())/36e5),cap=30*24;return b*(1+Math.max(0,(cap-Math.min(h,cap))/cap)*2)}
 /* درجاتك: آخر ٣ درجات لكل مادة، والمادة اللي معدلها واطي وزنها بيزيد */
 function gradeAvg(sub){const g=grades.filter(x=>x.sub===sub).sort((a,b)=>b.at-a.at).slice(0,3);
  if(!g.length)return null;return g.reduce((t,x)=>t+x.m/x.out*100,0)/g.length}
@@ -789,10 +814,10 @@ async function volLoad(){
 }
 function volReset(){volCache={};volReady=false;chatIdx=null;volLoad();try{readyHome()}catch(e){}}
 function fcOccsFor(sub){
- const d=examDays(sub);
- if(d==null||d<0)return {d:null,total:0,rem:0};
- const occ=fcOccs(sub,startOfToday()+d*DAY0);
- return {d:d,total:occ.length,rem:occ.filter(o=>!sessDoneFor(o.b,o.dt)).length};
+ const e=examNextF(sub);
+ if(!e)return {d:null,at:null,ht:0,total:0,rem:0};
+ const occ=fcOccs(sub,e.at);
+ return {d:examDayDiff(e.at),at:e.at,ht:e.ht||0,total:occ.length,rem:occ.filter(o=>!sessDoneFor(o.b,o.dt)).length};
 }
 /* التقدير: صفحات المادة × دقايق الصفحة (من معدّله أو بفرض ٨ دقايق) مقابل الجلسات الفاضلة قبل الامتحان */
 function volFor(sub){
@@ -806,7 +831,7 @@ function volFor(sub){
  const o=fcOccsFor(sub),needMin=left*perPage,availMin=o.rem*BL;
  const needSess=left?Math.ceil(needMin/Math.max(1,BL)):0;
  return {sub:sub,pages:pages,done:done,left:left,files:v?v.files:0,perPage:perPage,basis:basis,pacePP:pacePP,
-  BL:BL,d:o.d,total:o.total,rem:o.rem,needMin:needMin,availMin:availMin,needSess:needSess,
+  BL:BL,d:o.d,at:o.at,ht:o.ht,total:o.total,rem:o.rem,needMin:needMin,availMin:availMin,needSess:needSess,
   shortMin:Math.max(0,needMin-availMin),shortSess:Math.max(0,needSess-o.rem),
   ok:left?needMin<=availMin:true}
 }
@@ -838,7 +863,7 @@ function readiness(sub){
  const recall=cards.length?cards.filter(c=>(+c.reps>=2)||(+c.ivl>=3)).length/cards.length:null;
  const v=(typeof volFor==='function'&&volReady)?volFor(sub):null;
  const cov=v&&v.pages?Math.min(1,v.done/v.pages):null;
- const d=examDays(sub),target=75;
+ const exE=examNextF(sub),d=exE?examDayDiff(exE.at):null,target=75;
  const conf=n>=30?'عالية':n>=12?'متوسطة':n>=8?'منخفضة':'';
  let score=null;
  if(acc!=null&&n>=8){
@@ -849,12 +874,12 @@ function readiness(sub){
  const weak=ranked.slice(0,3);
  const below=ranked.filter(x=>x.a<target/100);
  const need=score==null?null:(score>=target?0:(below.length?below.reduce((t,x)=>t+Math.max(1,Math.ceil((target-x.a*100)/10)),0):Math.max(1,Math.ceil((target-score)/10))));
- return {sub:sub,score:score,n:n,acc:acc,recall:recall,cov:cov,d:d,weak:weak,need:need,conf:conf,target:target};
+ return {sub:sub,score:score,n:n,acc:acc,recall:recall,cov:cov,d:d,at:exE?exE.at:null,ht:exE?(exE.ht||0):0,weak:weak,need:need,conf:conf,target:target};
 }
 function readyLine(r){
  if(r.score==null)return 'لسه مفيش تدريب كفاية في '+r.sub+': '+(r.n?('جاوبت '+nAr(r.n)+' سؤال بس'):'ما جاوبتش ولا سؤال')+'. اعمل اختبار أو امتحان شامل من محاضراتها، وبعدها أقولك نسبة جاهزيتك.';
  const w=r.weak.length?r.weak.map(x=>x.t).join('، '):'مفيش موضوع ضعيف واضح';
- const when=r.d==null?'':(r.d===0?' · الامتحان النهاردة':r.d===1?' · فاضل يوم':' · فاضل '+nAr(r.d)+' أيام');
+ const when=r.at==null?'':(r.d===0?' · الامتحان النهاردة'+(examLeft(r.at)?' '+examLeft(r.at):''):' · الامتحان '+examWhen(r.at,r.ht)+(examLeft(r.at)?' ('+examLeft(r.at)+')':''));
  const tail=r.need?(' · محتاج حوالي '+sessWord(r.need)+' تركيز على المواضيع دي'):' · جاهز للامتحان';
  return 'أضعف المواضيع: '+w+when+tail;
 }
@@ -873,7 +898,7 @@ function readyHome(){
  if(!rows.length){el.innerHTML='';return}
  el.innerHTML='<h3>جاهزيتك للامتحانات</h3>'+rows.sort((a,b)=>a.r.d-b.r.d).map(o=>{
   const r=o.r,col=r.score==null?'var(--mut)':r.score>=75?'#1E9E4A':r.score>=50?'#D98A0B':'#D93036';
-  return '<div class="rrow"><span><b>'+esc(o.n)+'</b> <span class="mut">'+(r.d===0?'امتحانه النهاردة':r.d===1?'امتحانه بكرة':'بعد '+nAr(r.d)+' أيام')+'</span></span>'+
+  return '<div class="rrow"><span><b>'+esc(o.n)+'</b> <span class="mut">'+examWhen(r.at,r.ht)+'</span></span>'+
    '<span style="color:'+col+';font-weight:700;font-size:20px">'+(r.score==null?'—':nAr(r.score)+'٪')+'</span></div>'+
    '<div class="mut" style="margin-bottom:6px">'+esc(readyLine(r))+'</div>'}).join('')+
   '<div class="mut" style="margin-top:6px">الحساب من تدريبك إنت: دقة إجاباتك في المواضيع، مراجعة بطاقاتك، ونسبة المنهج اللي خلصتها.</div>';
@@ -886,7 +911,7 @@ function planDriftCheck(){
  if(!near.length)return;
  const top=near[0],ex=examNext(top.n),stamp=ex?ex.at:0,seen=store.get('planDrift',{})||{};
  if(seen[top.n]===stamp)return;
- const when=top.d===0?'النهاردة':top.d===1?'بكرة':'بعد '+daysWord(top.d);
+ const when=examWhen(top.at,top.ht);
  const ps=store.get('planStart',{})||{},day=ps.day==='tomorrow'?'tomorrow':'today';
  const done=plan.filter(b=>sessDoneFor(b,occDate(b.d))).length;
  if(!done){
@@ -912,7 +937,7 @@ function forecastRender(){
  el.innerHTML='<div class="card"><h3>توقّع المنهج <span class="mut" style="font-size:12px">من حجم مادتك والوقت الفاضل</span></h3>'+
   '<div class="mut">الحساب من صفحات ملفات كل مادة (أو خطة منهجها) مقابل الجلسات اللي فاضلة قبل امتحانها.</div>'+
   rows.map(f=>{
-   const when=f.d===0?'امتحانها النهاردة':f.d===1?'امتحانها بكرة':'امتحانها بعد '+daysWord(f.d);
+   const when='امتحانها '+examWhen(f.at,f.ht)+(f.at&&f.at>Date.now()&&f.d===0&&examLeft(f.at)?' ('+examLeft(f.at)+')':'');
    let pill,line;
    if(!f.pages){pill='<span class="pill">مفيش مادة محمّلة</span>';
     line='لسه مفيش ملفات ولا خطة منهج للمادة دي، فمش أقدر أحسب.'}
@@ -1002,15 +1027,15 @@ function gradesRender(){
    (rows[0].a<60?'<div class="mut">أضعف مادة: '+esc(rows[0].n)+' — وزنها ×'+rows[0].f.toFixed(2)+'، يعني الجدول بيدّيها نصيب أكبر لحد ما معدلها يطلع.</div>':'<div class="mut">معدلاتك تمام، الجدول ماشي على صعوبة المواد.</div>')}
 }
 function renderLists(){
- $('#subL').innerHTML=subs.map((s,i)=>{const d=examDays(s.n);return `<div class="item"><span>${esc(s.n)} <span class="pill">${WL[s.w]}</span>${d!=null?' <span class="mut">· امتحان بعد '+nAr(d)+' يوم</span>':''}</span><button class="ghost sm" onclick="subs.splice(${i},1);save()">حذف</button></div>`}).join('');
+ $('#subL').innerHTML=subs.map((s,i)=>{const ex=examNext(s.n);return `<div class="item"><span>${esc(s.n)} <span class="pill">${WL[s.w]}</span>${ex?' <span class="mut">· امتحان '+examWhen(ex.at,ex.ht)+'</span>':''}</span><button class="ghost sm" onclick="subs.splice(${i},1);save()">حذف</button></div>`}).join('');
  $('#slotL').innerHTML=slots.map((s,i)=>`<div class="item"><span>${DAYS[s.d]} ${s.from}–${s.to}</span><button class="ghost sm" onclick="slots.splice(${i},1);save()">حذف</button></div>`).join('');
  $('#evL').innerHTML=evs.map((e,i)=>`<div class="item"><span>${esc(e.n)} <span class="mut">${new Date(e.at).toLocaleString(document.documentElement.lang||'ar',{dateStyle:'medium',timeStyle:'short'})}</span></span><button class="ghost sm" onclick="evs.splice(${i},1);save()">حذف</button></div>`).join('');
  const exSel=$('#exSub');
  if(exSel){const cur=exSel.value;exSel.innerHTML=subs.length?subs.map(s=>`<option value="${esc(s.n)}">${esc(s.n)}</option>`).join(''):'<option value="">أضف مادة الأول</option>';if(cur&&subs.some(s=>s.n===cur))exSel.value=cur}
  const exL=$('#exL');
- if(exL){exL.innerHTML=exams.length?exams.slice().sort((a,b)=>a.at-b.at).map(x=>{const d=Math.round((x.at-startOfToday())/DAY0);
-   const when=d<0?'عدّى':d===0?'النهاردة':d===1?'بكرة':'بعد '+nAr(d)+' يوم';
-   return `<div class="item"><span><b>${esc(x.sub)}</b> <span class="mut">${new Date(x.at).toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'long'})} · ${when}</span></span><button class="ghost sm" data-ex="${exams.indexOf(x)}">حذف</button></div>`}).join(''):'<div class="mut">مفيش امتحانات مسجّلة. سجّل تاريخ كل امتحان، والجدول هيميل ناحيته.</div>';
+ if(exL){exL.innerHTML=exams.length?exams.slice().sort((a,b)=>a.at-b.at).map(x=>{
+   const when=examWhen(x.at,x.ht),lf=examLeft(x.at);
+   return `<div class="item"><span><b>${esc(x.sub)}</b> <span class="mut">${new Date(x.at).toLocaleDateString(document.documentElement.lang||'ar',{day:'numeric',month:'long'})} · ${when}${lf?' · '+lf:''}</span></span><button class="ghost sm" data-ex="${exams.indexOf(x)}">حذف</button></div>`}).join(''):'<div class="mut">مفيش امتحانات مسجّلة. سجّل تاريخ كل امتحان (وساعته لو حابب)، والجدول هيميل ناحيته.</div>';
   exL.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{exams.splice(+b.dataset.ex,1);save()})}
  let h='';
  for(let d=0;d<7;d++){const rows=sessOn(cardDate(d));if(!rows.length)continue;
@@ -1036,10 +1061,10 @@ function renderLists(){
   if(nx&&lw&&lw.sub===nx.n&&lw.at){
    const dd=nx.d;
    lwEl.innerHTML='<div class="card" style="border:1px solid var(--acc)"><h3>خطة الأسبوع الأخير</h3>'+
-    '<div class="mut">'+esc(nx.n)+' امتحانها '+(dd===0?'النهاردة':dd===1?'بكرة':'بعد '+daysWord(dd))+'، فالخطة دي اتعملت على الأيام اللي فاضلة بس: '+
+    '<div class="mut">'+esc(nx.n)+' امتحانها '+examWhen(nx.at,nx.ht)+'، فالخطة دي اتعملت على الأيام اللي فاضلة بس: '+
     'كل جلساتها ('+nAr(lw.sess)+') اتحشرت في '+nAr(lw.ddays)+' '+(lw.ddays===1?'يوم':'أيام')+' ومفيش جلسة بعد الامتحان.</div></div>';
   }else if(nx){
-   lwEl.innerHTML='<div class="card"><h3>خطة الأسبوع الأخير</h3><div class="mut">'+esc(nx.n)+' امتحانها '+(nx.d===1?'بكرة':'بعد '+daysWord(nx.d))+'. '+
+   lwEl.innerHTML='<div class="card"><h3>خطة الأسبوع الأخير</h3><div class="mut">'+esc(nx.n)+' امتحانها '+examWhen(nx.at,nx.ht)+'. '+
     'الخطة الحالية لسه موزّعة على الأسبوع كله — دوس «وزّع الجدول» تاني عشان الجلسات تتلم في الأيام اللي فاضلة.</div>'+
     '<div class="row"><button class="ghost sm" id="lwGo">وزّع تاني</button></div></div>';
   }else lwEl.innerHTML='';
@@ -1067,15 +1092,17 @@ function save(){store.set('subs',subs);store.set('slots',slots);store.set('plan'
 $('#sAdd').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;subs.push({n,w:+$('#sw').value});$('#sn').value='';save()};
 $('#fAdd').onclick=()=>{const f=$('#ff').value,t=$('#ft').value;if(!f||!t||mins(t)-mins(f)<45)return toast('الفترة يجب ألا تقل عن 45 دقيقة');slots.push({d:+$('#fd').value,from:f,to:t});save()};
 $('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=$('#ea').value;if(!n||!a)return;const at=new Date(a).getTime();if(!(at>Date.now()))return toast('الموعد في الماضي، اختر وقتًا قادمًا');evs.push({id:Date.now(),n,at});$('#en').value='';save()};
-$('#exAdd').onclick=()=>{const sub=$('#exSub').value,d=$('#exDate').value;
+$('#exAdd').onclick=()=>{const sub=$('#exSub').value,d=$('#exDate').value,tm=($('#exTime')?String($('#exTime').value||'').trim():'');
  if(!sub)return toast('أضف مادة الأول من فوق');
  if(!d)return toast('اختار تاريخ الامتحان');
- const at=new Date(d+'T00:00:00').getTime();
+ const at=new Date(d+'T'+(tm||'00:00')).getTime();
  if(!isFinite(at))return toast('تاريخ غير صالح');
- exams=exams.filter(x=>!(x.sub===sub&&x.at===at));
- exams.push({id:Date.now(),sub:sub,at:at});
- $('#exDate').value='';save();
- toast('اتسجل امتحان '+sub+' — الجدول هيميل ناحيته')};
+ if(tm&&at<=Date.now())return toast('الساعة دي عدّت — اختار ساعة لسه جاية');
+ const day=dkey(new Date(at));
+ exams=exams.filter(x=>!(x.sub===sub&&dkey(new Date(x.at))===day));
+ exams.push({id:Date.now(),sub:sub,at:at,ht:tm?1:0});
+ $('#exDate').value='';if($('#exTime'))$('#exTime').value='';save();
+ toast('اتسجل امتحان '+sub+(tm?' الساعة '+hm12(at):'')+' — الجدول هيميل ناحيته')};
 $('#gAdd').onclick=()=>{const sub=$('#gSub').value,m=+$('#gMark').value,o=+($('#gOut').value||100),d=$('#gDate').value;
  if(!sub)return toast('أضف مادة الأول من فوق');
  if($('#gMark').value===''||!isFinite(m)||m<0)return toast('اكتب الدرجة اللي جبتها');
@@ -1128,6 +1155,7 @@ function genPlan(startDay){if(!subs.length||!slots.length)return toast('أضف �
  const rem=cnt.slice();let last=null;const out=[];
  bl.forEach(b=>{const ahead=((b.d-tDow)%7+7)%7;let bi=-1,bv=-1e9;
    for(let i=0;i<W.length;i++){if(rem[i]<=0)continue;const lim=dl[W[i].n];if(lim!=null&&ahead>lim)continue;
+     if(examBlocks(W[i].n,b))continue;
      const v=rem[i]*1000+W[i].w+(W[i].n!==last?2500:0);if(v>bv){bv=v;bi=i}}
    if(bi<0)return; /* اليوم ده بعد امتحان كل المواد اللي لسه ليها جلسات */
    b.sub=W[bi].n;rem[bi]--;last=W[bi].n;out.push(b)});
@@ -1277,24 +1305,65 @@ function qCheck(q,ch){
   o.model=String(q.model||q.answer||'').slice(0,1200);
  }
  return o}
-async function groundedGen(srcs,n,ty,sub,st){
+/* طلب واحد لعدة مقتطفات: أسرع بكتير من طلب لكل سؤال */
+function qBatchPrompt(batch,ty,sub,prev,per){
+ const how=(per>1)?('اكتب لكل مقتطف سؤالين مختلفين، كل واحد في عنصر لوحده بنفس رقم المقتطف'):'اكتب لكل مقتطف سؤالًا واحدًا فقط';
+ const parts=batch.map((ch,i)=>'['+(i+1)+'] ملف «'+ch.doc+'»'+(ch.page?' صفحة '+ch.page:'')+':\n'+ch.text).join('\n\n');
+ return 'أنت معلم خبير'+(sub?' في مادة '+sub:'')+'. عندك '+nAr(batch.length)+' مقتطف مرقّم من ملفات الطالب. '+how+' ('+(QTY[ty]||QTY.mixed)+') من المقتطف نفسه: ممنوع أي معلومة من خارجه، وممنوع سؤال عن رقم صفحة أو اسم ملف، واكتب السؤال بنفس لغة المقتطف.'
+ +' في حقل chunk اكتب رقم المقتطف اللي السؤال منه، وفي src.quote انقل جملة كاملة من المقتطف حرفيًا كما هي (٦ كلمات فأكثر) وهي الجملة اللي منها الإجابة. لو مقتطف مفيهوش معلومة كافية لسؤال، متكتبش سؤال منه.'
+ +' أعد JSON فقط: {"questions":[{"chunk":1,"type":"mcq","topic":"","q":"","options":["","","",""],"answer":0,"explain":"","src":{"quote":"الجملة المنقولة حرفيًا"}},{"chunk":2,"type":"tf","topic":"","q":"عبارة تحتمل الصواب أو الخطأ","answer":true,"explain":"","src":{"quote":"..."}}]}'
+ +((prev&&prev.length)?'\nممنوع تكرار هذه الأسئلة: '+prev.slice(-20).map(x=>String(x).slice(0,60)).join(' | '):'')
+ +'\n\nالمقتطفات:\n'+parts}
+/* السؤال بيتقبل لو اقتباسه موجود في واحد من مقتطفات الدفعة، والمصدر بيتكتب من المقتطف اللي فيه الاقتباس فعلًا */
+function qCheckBatch(q,batch){
+ if(!q||typeof q!=='object')return null;
+ let at=Math.max(0,Math.min(batch.length-1,(+q.chunk||1)-1));
+ const order=[batch[at]].concat(batch.filter((c,j)=>j!==at));
+ for(let i=0;i<order.length;i++){const v=qCheck(q,order[i]);if(v)return v}
+ return null}
+async function groundedGen(srcs,n,ty,sub,st,o){
+ o=o||{};
  const chunks=qChunks(srcs);
- if(!chunks.length)return {qs:[],dropped:0,why:'مفيش نص كافي في الملفات'};
- const plan=qPlan(chunks,n),out=[],prev=[];let dropped=0;
- for(let i=0;i<plan.length&&out.length<n;i++){
-  if(st)st.textContent='بجهّز سؤال '+nAr(out.length+1)+' من '+nAr(n)+(plan[i].page?' من صفحة '+nAr(plan[i].page):'')+'…';
+ if(!chunks.length)return {qs:[],dropped:0,fails:0,stopped:'',why:'مفيش نص كافي في الملفات'};
+ const plan=qPlan(chunks,n),out=[],prev=[];
+ let dropped=0,fails=0,lastErr=null,stopped='',idle=0;
+ const per=Math.max(1,Math.min(2,Math.ceil(n/Math.max(1,chunks.length))));
+ const B=Math.max(1,Math.min(4,o.batch||3));
+ const budget=Math.max(30000,o.budgetMs||150000);
+ const t0=Date.now();
+ for(let i=0;i<plan.length&&out.length<n;){
+  if(o.signal&&o.signal.aborted){stopped='cancel';break}
+  if(Date.now()-t0>budget){stopped='time';break}
+  if(fails>=3){stopped='errors';break}
+  const batch=[],seen={};
+  let j=i;
+  while(j<plan.length&&batch.length<B){const ch=plan[j];const k=ch.doc+'#'+ch.page+'#'+ch.text.slice(0,60);j++;
+   if(seen[k])continue;seen[k]=1;batch.push(ch)}
+  i=j;
+  if(!batch.length)break;
+  if(st)st.textContent='بجهّز الأسئلة من ملفاتك… '+nAr(out.length)+' من '+nAr(n);
   let got=[];
-  try{const r=await ai(qPrompt(plan[i],ty,sub,prev));got=(r&&Array.isArray(r.questions))?r.questions:[]}
-  catch(e){if(!out.length)throw e;if(st)st.textContent='توقف عند '+nAr(out.length)+' سؤال: '+errMsg(e);break}
+  try{const r=await ai(qBatchPrompt(batch,ty,sub,prev,per),{timeoutMs:o.timeoutMs||45000,signal:o.signal});
+   got=(r&&Array.isArray(r.questions))?r.questions:[]}
+  catch(e){
+   if(e&&e.code==='cancelled'){stopped='cancel';break}
+   fails++;lastErr=e;
+   if(!out.length&&fails>=2)throw e;
+   continue;
+  }
+  const before=out.length;
   got.forEach(q=>{
-   const v=qCheck(q,plan[i]);
-   if(!v){dropped++;return}
    if(out.length>=n)return;
+   const v=qCheckBatch(q,batch);
+   if(!v){dropped++;return}
    if(prev.some(x=>gFold(x)===gFold(v.q)))return;
    out.push(v);prev.push(v.q);
+   if(o.onQ){try{o.onQ(v,out.length)}catch(e){}}
   });
+  if(out.length===before){idle++;if(idle>=2){stopped=out.length?'no_more':'empty';break}}else idle=0;
+  if(st)st.textContent='جهزت '+nAr(out.length)+' من '+nAr(n)+'…';
  }
- return {qs:out,dropped:dropped}}
+ return {qs:out,dropped:dropped,fails:fails,stopped:stopped,lastErr:lastErr}}
 async function srcDoc(name){
  if(qDocMap[name])return qDocMap[name];
  try{const ds=(await LIB.all('docs'))||[];const d=ds.find(x=>x.name===name);if(d){qDocMap[name]=d;return d}}catch(e){}
@@ -1462,6 +1531,14 @@ function sxSubRender(){
  sel.innerHTML=subs.length?subs.map(s=>'<option value="'+esc(s.n)+'">'+esc(s.n)+'</option>').join(''):'<option value="">أضف مادة الأول</option>';
  if(cur&&subs.some(s=>s.n===cur))sel.value=cur;
  sxLastRender()}
+/* شاشة الامتحان الشامل: بتفتح فاضية والأسئلة بتنزل فيها واحدة واحدة */
+function sxShell(sub){
+ go('quiz');score=0;answered=0;qn=0;results=[];curQs=[];gen=true;window.__subExam=null;
+ qTimedOut=false;qReported=false;qStartAt=Date.now();qTimerStop();
+ const ck=$('#qClock');if(ck)ck.textContent='';
+ $('#qout').innerHTML="<div class='card' id='sxProg'><h3>امتحان "+esc(sub)+" الشامل</h3><div class='mut' id='sxPm'>بجمع ملفات المادة…</div><div class='row' id='sxCxRow'><button class='ghost sm' id='sxCx'>إلغاء التوليد</button></div></div><div class='card' id='qlive' hidden></div><div id='qlist'></div><div class='card' id='sc' hidden></div>";
+}
+let sxAbort=null;
 async function startSubExam(){
  const sub=$('#sxSub').value,st=$('#sxSt'),N=+$('#sxN').value||15;
  if(!sub)return st.textContent='أضف مادة الأول من تبويب الجدول.';
@@ -1469,25 +1546,44 @@ async function startSubExam(){
  let pack={ds:[],qs:[],cards:[]};
  try{pack=await subPack(sub)}catch(e){}
  const txt=pack.ds.map(d=>'['+d.name+']\n'+d.text).join('\n\n');
- const list=[];let gen=0,droppedN=0;
+ if(sxAbort){try{sxAbort.abort()}catch(e){}}
+ sxAbort=(typeof AbortController!=='undefined')?new AbortController():null;
+ sxShell(sub);
+ const setP=m=>{const el=$('#sxPm');if(el)el.textContent=m;st.textContent=m};
+ const cx=$('#sxCx');if(cx)cx.onclick=()=>{try{sxAbort&&sxAbort.abort()}catch(e){};setP('بوقف وأسيب اللي اتجهز…')};
+ const stShim={set textContent(v){setP(v)}};
+ let gen=0,droppedN=0,fails=0,stopped='',failMsg='';
  if(txt.trim().length>=80&&navigator.onLine&&store.get('apiK','')){
+  setP('بجهّز الأسئلة من ملفات '+sub+'…');
   try{
-   const g=await groundedGen(pack.ds.map(d=>({name:d.name,text:d.text,pages:d.pages||null})),N,'mixed',sub,st);
-   g.qs.forEach(q=>list.push(q));gen=g.qs.length;droppedN=g.dropped;
-   if(g.dropped)st.textContent='شال '+nAr(g.dropped)+' سؤال لأن اقتباسه مش موجود في الملفات.';
-  }catch(e){st.textContent='اتولّد '+nAr(gen)+' سؤال: '+errMsg(e)}
+   const g=await groundedGen(pack.ds.map(d=>({name:d.name,text:d.text,pages:d.pages||null})),N,'mixed',sub,stShim,{onQ:q=>addQ(q),signal:sxAbort?sxAbort.signal:null,timeoutMs:20000,budgetMs:90000});
+   gen=g.qs.length;droppedN=g.dropped||0;fails=g.fails||0;stopped=g.stopped||'';
+   if(g.lastErr)failMsg=errMsg(g.lastErr);
+  }catch(e){failMsg=errMsg(e)}
  }
- pack.qs.forEach(q=>list.push(q));
- const seen={},use=[];
- list.forEach(q=>{const k=normAr(q.q||'');if(!k||seen[k])return;seen[k]=1;use.push(q)});
- if(!use.length){
-  st.textContent=droppedN?('جربت '+nAr(droppedN)+' سؤال وكلهم اتشالوا لأن اقتباسهم مش موجود في الملفات — جرّب تاني.')
-   :txt.trim()?'مقدرتش أولّد أسئلة دلوقتي (محتاج نت ومفتاح Gemini). ارفع أسئلة محفوظة للمادة دي، أو اعمل اختبار من نصها الأول.'
+ /* لو التوليد ما جابش حاجة، نكمّل بالأسئلة المحفوظة للمادة */
+ if(!gen&&pack.qs.length){
+  const seen={};pack.qs.forEach(q=>{const k=normAr(q.q||'');if(!k||seen[k])return;seen[k]=1;addQ(q)});
+ }
+ gen=false;
+ const cxRow=$('#sxCxRow');if(cxRow)cxRow.remove();
+ if(!qn){
+  const msg=failMsg?('مقدرتش أولّد أسئلة: '+failMsg+' — جرّب تاني بعد شوية.')
+   :fails?('جوجل مش راضي يرد ('+nAr(fails)+' محاولات فاشلة). اتأكد من النت وجرّب تاني.')
+   :droppedN?('جربت '+nAr(droppedN)+' سؤال وكلهم اتشالوا لأن اقتباسهم مش موجود في الملفات — جرّب تاني.')
+   :txt.trim().length>=80?'مقدرتش أولّد أسئلة دلوقتي (محتاج نت ومفتاح Gemini). ارفع أسئلة محفوظة للمادة دي، أو اعمل اختبار من نصها الأول.'
    :'مفيش محاضرات للمادة دي. ضيفها من صفحة المادة ← كارت «محاضرات المادة»، وبعدها الامتحان الشامل هيجيب منها.';
-  return}
- const pick2=use.slice(0,N);
- st.textContent='الامتحان جاهز: '+qWord(pick2.length)+(gen?' ('+nAr(gen)+' من ملفاتك بمصدرها)':'')+(pack.qs.length?' + من اختباراتك المحفوظة':'');
- openQuiz(pick2);window.__subExam={sub:sub}}
+  setP(msg);
+  return;
+ }
+ const parts=['الامتحان جاهز: '+qWord(qn)];
+ if(droppedN)parts.push('شال '+nAr(droppedN)+' سؤال لأن اقتباسه مش موجود في الملفات');
+ if(stopped==='cancel')parts.push('وقفت التوليد — اللي اتجهز تحت');
+ if(stopped==='time')parts.push('وقف عند وقت التوليد المحدد — تقدر تكمّل اللي تحت');
+ if(stopped==='errors')parts.push('التوليد وقف بعد محاولات فاشلة — اللي اتجهز تحت');
+ setP(parts.join(' · '));
+ window.__subExam={sub:sub};
+ qStartAt=Date.now();qTimerStart();fin(0)}
 /* ---------- الملخص والخريطة ---------- */
 function mapSvg(m){const C=['#C4B5FD','#67E8F9','#F9A8D4','#FCD34D','#86EFAC','#A5B4FC'],cut=s=>esc(s.length>20?s.slice(0,19)+'…':s),n=m.b.length;
  let s='<svg viewBox="0 0 700 700" width="700" height="700" text-anchor="middle" font-size="13">';
@@ -2291,8 +2387,8 @@ function chatPick(idx,q,k){
 }
 function progressBlock(){
  const rows=subs.map(x=>{
-  const d=examDays(x.n),v=(typeof volFor==='function'&&volReady)?volFor(x.n):null;
-  return x.n+(d==null?'':' — الامتحان بعد '+nAr(d)+' يوم')+(v&&v.pages?' — '+nAr(v.done)+'/'+nAr(v.pages)+' صفحة':'')+(v&&v.pages&&v.left?(v.ok?' — هيلحق':' — ناقص'):'');
+  const ex=examNext(x.n),v=(typeof volFor==='function'&&volReady)?volFor(x.n):null;
+  return x.n+(ex?' — الامتحان '+examWhen(ex.at,ex.ht):'')+(v&&v.pages?' — '+nAr(v.done)+'/'+nAr(v.pages)+' صفحة':'')+(v&&v.pages&&v.left?(v.ok?' — هيلحق':' — ناقص'):'');
  });
  const qs=(store.get('qScores',[])||[]).slice(-4).map(x=>nAr(x.pc)+'%');
  const sx=store.get('subExam',{})||{};
@@ -2601,7 +2697,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.30', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.31', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -2974,29 +3070,48 @@ if(lang!=='ar'){loadD();applyAll()}
   if(!text)throw err(c.finishReason==='SAFETY'?'blocked':'upstream_error','رد فارغ من Gemini · Empty reply from Gemini ('+(c.finishReason||'?')+')');
   return {text:text,modelApplied:d.modelVersion||model,truncated:c.finishReason==='MAX_TOKENS'};
  }
- async function once(model,body,signal){
+ const TIMEOUT_MSG='جوجل ماردّش في الوقت المتوقع، جرّب تاني · Gemini did not reply in time, try again.';
+ const REQ_MS=60000;
+ async function once(model,body,signal,timeoutMs){
   const url=API+'/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(KEY());
-  let r;
-  try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:signal})}
-  catch(e){throw (e&&e.name==='AbortError')?err('cancelled','cancelled'):err('network','تعذّر الوصول إلى Gemini، تحقّق من الإنترنت · Cannot reach Gemini, check your connection.')}
-  const d=await r.json().catch(()=>null);
-  if(!r.ok)throw httpErr(r,d);
-  return read(d,model);
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  const kill=()=>{try{ctl&&ctl.abort()}catch(e){}};
+  let to=null;
+  if(signal){if(signal.aborted)throw err('cancelled','cancelled');try{signal.addEventListener('abort',kill,{once:true})}catch(e){}}
+  if(ctl)to=setTimeout(kill,Math.max(15000,timeoutMs||REQ_MS));
+  try{
+   let r;
+   try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl?ctl.signal:signal})}
+   catch(e){
+    if(e&&e.name==='AbortError')throw (signal&&signal.aborted)?err('cancelled','cancelled'):err('timeout',TIMEOUT_MSG);
+    throw err('network','تعذّر الوصول إلى Gemini، تحقّق من الإنترنت · Cannot reach Gemini, check your connection.');
+   }
+   const d=await r.json().catch(()=>null);
+   if(!r.ok)throw httpErr(r,d);
+   return read(d,model);
+  }catch(e){
+   if(e&&e.name==='AbortError')throw (signal&&signal.aborted)?err('cancelled','cancelled'):err('timeout',TIMEOUT_MSG);
+   throw e;
+  }finally{
+   if(to)clearTimeout(to);
+   if(signal)try{signal.removeEventListener('abort',kill)}catch(e){}
+  }
  }
  async function call(messages,o){
   if(!KEY())throw err('unavailable',NOKEY);
   const body={contents:toContents(messages),generationConfig:{maxOutputTokens:Math.min(32768,Math.max(256,parseInt(o.maxTokens,10)||8192))}};
   const cands=[];[wanted()].concat(ORDER).forEach(function(m){if(m&&cands.indexOf(m)<0)cands.push(m)});
-  let last=null;
+  let last=null,timeouts=0;
   for(let i=0;i<cands.length;i++){
    for(let tries=0;;tries++){
     try{
-     const out=await once(cands[i],body,o.signal);
+     const out=await once(cands[i],body,o.signal,o.timeoutMs);
      if(learned!==cands[i]){learned=cands[i];store.set('gmModel',cands[i])}
      return out;
     }catch(e){
      if(e&&e.code==='cancelled')throw e;
      if(e&&e.code==='model_missing'){last=e;break}
+     if(e&&e.code==='timeout'){last=e;timeouts++;if(timeouts>=2)throw e;break}
      if(retryable(e)){
       last=e;
       if(tries<2){await pause(tries===0?1500:4000,o.signal);continue}
