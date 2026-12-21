@@ -88,10 +88,22 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
+          set -o pipefail
           if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
             echo "signing secrets are missing"; exit 1
           fi
-          gradle -p android assembleRelease assembleDebug --no-daemon --stacktrace
+          gradle -p android assembleRelease assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+
+
+      - name: Show the build error in plain text
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -n -i -m 30 -B2 -A6 'what went wrong\|error:\|FAILURE:\|CMake Error\|NDK not\|Could not\|Caused by' build.log | head -120
+          else
+            echo 'no build.log'
+          fi
 
       - name: Verify the signature and collect the APK
         if: steps.guard.outputs.ok == 'true'
