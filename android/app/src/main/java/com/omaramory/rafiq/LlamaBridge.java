@@ -23,11 +23,22 @@ import java.util.Locale;
  */
 public class LlamaBridge {
 
+    private static final String TAG = "LumenLLM";
+
+    /** مكتبة llama.cpp بتيجي مع نسخ البيلد اللي فيها الموديل على الجهاز.
+     *  لو مش موجودة، الكلاس بيفضل يتحمّل عادي والواجهة بتقول «مش متاح» بدل ما التطبيق يقع. */
+    private static final boolean NATIVE_OK;
     static {
-        System.loadLibrary("lumenllama");
+        boolean ok = false;
+        try {
+            System.loadLibrary("lumenllama");
+            ok = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "liblumenllama not packaged: " + t);
+        }
+        NATIVE_OK = ok;
     }
 
-    private static final String TAG = "LumenLLM";
     private final Context ctx;
     private final WebView web;
     private volatile boolean generating = false;
@@ -36,10 +47,12 @@ public class LlamaBridge {
     public LlamaBridge(Context c, WebView w) {
         ctx = c.getApplicationContext();
         web = w;
-        try {
-            nativeBind(this);
-        } catch (Throwable t) {
-            Log.e(TAG, "bind failed: " + t);
+        if (NATIVE_OK) {
+            try {
+                nativeBind(this);
+            } catch (Throwable t) {
+                Log.e(TAG, "bind failed: " + t);
+            }
         }
     }
 
@@ -72,7 +85,7 @@ public class LlamaBridge {
     public String info() {
         try {
             JSONObject o = new JSONObject();
-            o.put("ok", true);
+            o.put("ok", NATIVE_OK);
             o.put("sdk", Build.VERSION.SDK_INT);
             o.put("abi", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");
             android.app.ActivityManager am =
@@ -84,7 +97,7 @@ public class LlamaBridge {
                 o.put("freeMb", mi.availMem / (1024 * 1024));
             }
             o.put("cores", Runtime.getRuntime().availableProcessors());
-            o.put("loaded", nativeLoaded());
+            o.put("loaded", NATIVE_OK && nativeLoaded());
             o.put("dir", dir().getAbsolutePath());
             return o.toString();
         } catch (Throwable t) {
@@ -180,6 +193,7 @@ public class LlamaBridge {
 
     @JavascriptInterface
     public void load(final String name, final int threads, final int nctx) {
+        if (!NATIVE_OK) { js("window.__llmLoaded && window.__llmLoaded(false,'no_native')"); return; }
         new Thread(() -> {
             boolean ok;
             String err = "";
@@ -199,6 +213,7 @@ public class LlamaBridge {
 
     @JavascriptInterface
     public void unload() {
+        if (!NATIVE_OK) return;
         try {
             nativeUnload();
         } catch (Throwable ignored) {
@@ -208,6 +223,7 @@ public class LlamaBridge {
 
     @JavascriptInterface
     public boolean isLoaded() {
+        if (!NATIVE_OK) return false;
         try {
             return nativeLoaded();
         } catch (Throwable t) {
@@ -217,6 +233,7 @@ public class LlamaBridge {
 
     @JavascriptInterface
     public void start(final String prompt, final int maxTokens, final int reqId) {
+        if (!NATIVE_OK) { js("window.__llmDone && window.__llmDone(" + reqId + ",'',0,0,'no_native')"); return; }
         if (generating) {
             js("window.__llmDone && window.__llmDone(" + reqId + ",'',0,0,'busy')");
             return;
