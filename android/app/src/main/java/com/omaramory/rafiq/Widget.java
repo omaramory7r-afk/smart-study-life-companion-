@@ -63,6 +63,7 @@ public class Widget extends AppWidgetProvider {
                 v.setTextViewText(R.id.wFoot, foot);
                 Intent i = new Intent(c, MainActivity.class);
                 i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                i.putExtra("tab", "pray");
                 PendingIntent pi = PendingIntent.getActivity(c, 0, i,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 v.setOnClickPendingIntent(R.id.wRoot, pi);
