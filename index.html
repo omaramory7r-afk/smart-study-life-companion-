@@ -511,11 +511,21 @@ a.ytq{display:block;padding:9px 0;color:var(--acc);border-bottom:1px solid var(-
     <div class="row"><input id="apiK" type="password" dir="ltr" autocomplete="off" placeholder="Gemini API key"><button class="fit" id="apiS">حفظ</button></div>
     <div class="row"><button class="ghost sm" id="apiT">اختبار الاتصال</button></div><div class="mut" id="apiR" data-nt></div>
     <div class="mut">أنشئ مفتاحًا مجانيًا من aistudio.google.com/apikey. لا تشارك المفتاح مع أحد؛ ومن يفتح رابط التطبيق لا يرى مفتاحك.</div></div>
-  <div class="card"><h3>مفتاح احتياطي (اختياري)</h3>
-    <div class="mut">لو مفتاح Gemini وصل حدّه المجاني، التطبيق يستنى ويعيد المحاولة لوحده. ولو حبيت مزوّد تاني مجاني (Groq) يكمّل مكانه، الصق مفتاحه هنا. اختياري تمامًا، ويتحفظ على جهازك بس.</div>
-    <div class="row"><input id="groqK" type="password" dir="ltr" autocomplete="off" placeholder="Groq API key (optional)"><button class="fit" id="groqS">حفظ</button></div>
+  <div class="card"><h3>مزوّدين احتياطيين (اختياري)</h3>
+    <div class="mut">Gemini هو الأساسي. لو مفتاحه وصل حدّه أو وقع، التطبيق بيكمّل لوحده على أول مزوّد تاني حاطط مفتاحه — بنفس الشغل، من غير ما تعيد الطلب. المفاتيح بتتحفظ على جهازك بس.</div>
+    <div class="mut" id="aiNow" data-nt></div></div>
+  <div class="card"><h3>Groq</h3>
+    <div class="mut">مجاني وسريع، وموديلاته قوية في العربي. خد مفتاح من console.groq.com/keys والصقه هنا.</div>
+    <div class="row"><input id="groqK" type="password" dir="ltr" autocomplete="off" placeholder="Groq API key"><button class="fit" id="groqS">حفظ</button></div>
+    <div class="row"><button class="ghost sm" id="groqT">اختبر المفتاح</button></div>
     <div class="mut" id="groqR" data-nt></div>
-    <div class="mut">المجاني في Groq حاليًا: ١٠ طلبات في الدقيقة و١٠٠ في اليوم لكل موديل (openai/gpt-oss-120b)، وOpenRouter المجاني ٢٠ في الدقيقة و٥٠ في اليوم. مفيش حاجة بتشتغل غير لما تحط مفتاح.</div></div>
+    <div class="mut" style="font-size:12px">المجاني: ١٠ طلبات في الدقيقة و١٠٠ في اليوم. الموديل الكبير للامتحانات والشات، والخفيف للعناوين والملخصات.</div></div>
+  <div class="card"><h3>OpenRouter</h3>
+    <div class="mut">بوابة واحدة لموديلات كتير مجانية. خد مفتاح من openrouter.ai/keys والصقه هنا.</div>
+    <div class="row"><input id="orK" type="password" dir="ltr" autocomplete="off" placeholder="OpenRouter API key"><button class="fit" id="orS">حفظ</button></div>
+    <div class="row"><button class="ghost sm" id="orT">اختبر المفتاح</button></div>
+    <div class="mut" id="orR" data-nt></div>
+    <div class="mut" style="font-size:12px">المجاني: ٢٠ طلب في الدقيقة و٥٠ في اليوم. لو موديل مش متاح بيجرّب اللي بعده لوحده.</div></div>
   <div class="card"><h3>الذكاء الاصطناعي</h3><div class="mut">اختر قوة المساعد. «الأذكى» يستخدم Gemini 4 Carbon (أقوى استدلال وأبطأ قليلًا)، و«متوازن» يستخدم Gemini 4 Hydrogen (سريع ويومي)، و«سريع» يستخدم 3.5 Flash-Lite. الكل يُحتسب من استخدام مفتاحك، وإذا لم يتوفر موديل على مفتاحك ينتقل التطبيق تلقائيًا إلى الذي يليه.</div><div class="row"><select id="aim"><option value="max">الأذكى (Gemini 4 Carbon)</option><option value="mid">متوازن (Gemini 4 Hydrogen)</option><option value="fast">سريع (3.5 Flash-Lite)</option></select></div></div>
   <div class="card"><h3>التحديثات</h3><div class="mut">يعرض آخر إصدار منشور من Lumen وما الجديد فيه. الفحص محتاج إنترنت مرة واحدة، وباقي التطبيق يشتغل من غيره.</div>
     <div class="row"><span class="mut fit">الإصدار الحالي: <b id="updNow">—</b></span><button class="fit" id="updChk">تحقق من التحديث</button></div>
@@ -638,8 +648,8 @@ function openTab(t){try{if(t&&document.querySelector('nav button[data-t="'+t+'"]
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.sec').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');scrollTo(0,0)});
 try{const h=(location.hash||'').replace('#','').trim();if(h)document.addEventListener('DOMContentLoaded',()=>openTab(h))}catch(e){}
 async function ai(prompt,o){
- if(window.__llmOn&&window.__llmOn())return window.__llmJson(prompt,o||{});
- const s=window.claude&&await claude.use('sample');if(!s)throw{code:'unavailable',message:'أضف مفتاح Gemini من الإعدادات أولًا.'};return s.json(prompt,o||{})}
+ const opt=o||{};
+ return window.__aiJson(prompt,Object.assign({task:'light'},opt))}
 function isRateErr(e){const m=String((e&&e.message)||'')+' '+String((e&&e.code)||'');return /429|RESOURCE_EXHAUSTED|quota|تعدّيت|busy|rate/i.test(m)}
 function waitMs(ms){return new Promise(r=>setTimeout(r,ms))}
 /* إعادة المحاولة مع انتظار متزايد: المفتاح المجاني بيعدّي الحد، فبنستنى ونكمّل لوحدنا */
@@ -684,9 +694,109 @@ async function aiAny(prompt,o,st){
  }
 }
 window.__aiAny=aiAny;
+
+/* ---------- 3.11: طبقة المزوّدين — Gemini الأول، وبعده أي مزوّد حطيت مفتاحه، وكل واحد بيكمّل التاني لو وقع ---------- */
+function orKey(){return String(store.get('orKey','')||'').trim()}
+const GROQ_MODEL={big:'openai/gpt-oss-120b',light:'llama-3.1-8b-instant'};
+const OR_MODEL={
+ big:['z-ai/glm-5.3:free','google/gemma-4-31b-it:free','openrouter/free'],
+ light:['nvidia/nemotron-3.5-lightning:free','liquid/lfm-3-1.7b:free','openrouter/free']
+};
+function gemKey(){try{return String((window.Gemini&&window.Gemini.key&&window.Gemini.key())||'').trim()}catch(e){return ''}}
+function aiProviders(){const a=[];if(gemKey())a.push('gemini');if(groqKey())a.push('groq');if(orKey())a.push('openrouter');return a}
+function grabJsonText(txt){
+ const t=String(txt||'').replace(/```[a-z]*/gi,'');
+ const a=t.search(/[\[{]/);if(a<0)return null;
+ const b=t.lastIndexOf(t[a]==='{'?'}':']');
+ if(b<=a)return null;
+ try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}
+}
+async function groqJsonT(prompt,task){
+ const key=groqKey();
+ if(!key)throw {code:'nokey2',message:'مفيش مفتاح احتياطي'};
+ const sys=window.LUMEN_PERSONA||'';
+ const model=GROQ_MODEL[task==='light'?'light':'big'];
+ const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+  body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+ const raw=await r.text().catch(()=>'');
+ if(!r.ok)throw {code:r.status===429?'rate_limited':'groq',status:r.status,message:'Groq: HTTP '+r.status+' '+(raw||'').slice(0,160)};
+ let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
+ const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
+ const j=grabJsonText(txt);
+ if(!j)throw {code:'groq_json',message:'Groq رجّع رد مش JSON'};
+ return j;
+}
+async function orJson(prompt,task){
+ const key=orKey();
+ if(!key)throw {code:'nokey3',message:'مفيش مفتاح OpenRouter'};
+ const sys=window.LUMEN_PERSONA||'';
+ const list=OR_MODEL[task==='light'?'light':'big'];
+ let last=null;
+ for(let i=0;i<list.length;i++){
+  try{
+   const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://github.com/omaramory7r-afk/smart-study-life-companion-','X-Title':'Lumen'},
+    body:JSON.stringify({model:list[i],temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+   const raw=await r.text().catch(()=>'');
+   if(!r.ok){
+    last={code:r.status===429?'rate_limited':'or',status:r.status,message:'OpenRouter: HTTP '+r.status+' '+(raw||'').slice(0,160)};
+    if(r.status===404||r.status===400)continue;   /* الموديل مش متاح — نجرب اللي بعده */
+    throw last;
+   }
+   let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
+   const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
+   const j=grabJsonText(txt);
+   if(!j)throw {code:'or_json',message:'OpenRouter رجّع رد مش JSON'};
+   return j;
+  }catch(e){last=e;if(e&&e.code==='or_json')throw e}
+ }
+ throw last||{code:'or',message:'OpenRouter فشل'};
+}
+function withTimeout(pr,ms,tag){
+ return new Promise((res,rej)=>{
+  const t=setTimeout(()=>rej({code:'timeout',message:tag+' اتأخر أكتر من '+Math.round(ms/1000)+' ثانية'}),ms);
+  pr.then(v=>{clearTimeout(t);res(v)},e=>{clearTimeout(t);rej(e)});
+ });
+}
+async function callProvider(p,prompt,o){
+ if(p==='gemini'){
+  const sm=window.claude&&await claude.use('sample');
+  if(!sm)throw {code:'nokey',message:'مفيش مفتاح Gemini'};
+  const opts=(typeof aiOpts==='function')?aiOpts(o.effort||'high'):{};
+  /* مهلة محدودة: لو Gemini بيرد 429 أو واقف، منستناش عليه دقيقة — بنكمّل على المزوّد اللي بعده */
+  const pr=sm.json(prompt,{...opts,signal:o.signal,cache:false});
+  pr.catch(()=>{});
+  return withTimeout(pr,(o.timeoutMs&&o.timeoutMs>0)?o.timeoutMs:15000,'Gemini');
+ }
+ if(p==='groq')return groqJsonT(prompt,o.task);
+ return orJson(prompt,o.task);
+}
+/* المزوّد الأول اللي بيرد، ولو وقع أو وصل حدّه بيكمّل اللي بعده لوحده */
+async function aiJson(prompt,o){
+ o=o||{};
+ const order=aiProviders();
+ if(!order.length)throw {code:'unavailable',message:'ضيف مفتاح Gemini من الإعدادات الأول.'};
+ const tried=[];
+ let last=null;
+ for(let i=0;i<order.length;i++){
+  const p=order[i];
+  if(i&&o.st)o.st.textContent='المزوّد '+order[i-1]+' وقع — بكمّل بـ'+p+'…';
+  try{
+   const r=await callProvider(p,prompt,o);
+   try{store.set('aiLast',{p:p,at:Date.now(),task:o.task||'big'})}catch(e){}
+   if(i)try{toast('ردّ '+p+' بعد ما '+order[0]+' وقع')}catch(e){}
+   return r;
+  }catch(e){
+   last=e;tried.push(p+':'+((e&&e.code)||'err'));
+   if(e&&(e.code==='cancelled'||e.code==='not_granted'))throw e;
+  }
+ }
+ throw {code:(last&&last.code)||'failed',message:(last&&last.message)||'كل المزوّدين وقعوا',tried:tried};
+}
+window.__aiJson=aiJson;window.__aiProviders=aiProviders;window.__aiLast=()=>store.get('aiLast',null);window.__groqJsonT=groqJsonT;window.__orJson=orJson;
+
 function errMsg(e){
  const c=e&&e.code;
- if(c==='offline_json')return 'الموديل على الجهاز رد بصيغة مش مفهومة. جرّب تاني، أو وصّل النت واستخدم Gemini.';
+ if(c==='failed'||c==='or'||c==='groq')return 'كل المزوّدين وقعوا ('+String((e&&e.tried||[]).join(' · '))+'): '+((e&&e.message)||'');
  if(c==='no_bridge')return 'الموديل على الجهاز مش متاح في النسخة دي.';
  if(c==='busy')return 'الموديل على الجهاز مشغول بطلب تاني — استنى يخلص.';
  if(c==='llm')return 'الموديل على الجهاز وقف: '+((e&&e.message)||'خطأ');
@@ -1574,7 +1684,7 @@ async function groundedGen(srcs,n,ty,sub,st,o){
   if(!batch.length)break;
   if(st)st.textContent='بجهّز الأسئلة من ملفاتك… '+nAr(out.length)+' من '+nAr(n);
   let got=[];
-  try{const r=await ai(qBatchPrompt(batch,ty,sub,prev,per),{timeoutMs:o.timeoutMs||45000,signal:o.signal});
+  try{const r=await window.__aiJson(qBatchPrompt(batch,ty,sub,prev,per),{task:'big',timeoutMs:o.timeoutMs||45000,signal:o.signal,st:st});
    got=(r&&Array.isArray(r.questions))?r.questions:[]}
   catch(e){
    if(e&&e.code==='cancelled'){stopped='cancel';break}
@@ -2729,9 +2839,7 @@ async function chatSend(text){
    '\n\n'+(hits.length?('المقتطفات من محاضراته:\n'+hits.map((c,i)=>'['+(i+1)+'] ('+c.doc+(c.page?' — صفحة '+c.page:'')+') '+c.text).join('\n\n')):'مفيش مقتطف مطابق في محاضراته.')+
    '\n\nسؤال الطالب: '+text;
   ctl=new AbortController();
-  const r=(window.__llmOn&&window.__llmOn())
-   ?await window.__llmJson(prompt,{maxTokens:360})
-   :await (await getSample()).json(prompt,{...aiOpts('medium'),signal:ctl.signal});
+  const r=await window.__aiJson(prompt,{task:'big',effort:'medium',signal:ctl.signal,st:$('#ch_s')});
   const srcs=[];
   (Array.isArray(r.sources)?r.sources:[]).forEach(x=>{
    const n=+((x&&x.n)||0),c=hits[n-1];if(!c)return;
@@ -2986,7 +3094,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.10', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.11', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -3473,8 +3581,15 @@ if(typeof document!=='undefined'&&document.getElementById('apiK')){
  }catch(e){}
  try{
   const gk=$('#groqK');if(gk){gk.value=store.get('groqKey','')||'';
-   $('#groqS').onclick=()=>{store.set('groqKey',$('#groqK').value.trim());const r=$('#groqR');if(r)r.textContent=store.get('groqKey','')?'✓ اتحفظ المفتاح الاحتياطي':'اتمسح';toast('تم الحفظ')};
+   $('#groqS').onclick=()=>{store.set('groqKey',$('#groqK').value.trim());const r=$('#groqR');if(r)r.textContent=store.get('groqKey','')?'✓ اتحفظ مفتاح Groq':'اتمسح';toast('تم الحفظ')};
+   $('#groqT').onclick=async()=>{const r=$('#groqR');r.textContent='…بختبر';try{await groqJsonT('أعد {"ok":true} بس',"light");r.textContent='✓ Groq شغال ومفتاحك مقبول'}catch(e){r.textContent='✗ '+(e&&e.code==='rate_limited'?'الحد خلص دلوقتي — المفتاح نفسه مقبول':'المفتاح مرفوض أو الشبكة واقفة: '+((e&&e.message)||''))}};
   }
+  const ok=$('#orK');if(ok){ok.value=store.get('orKey','')||'';
+   $('#orS').onclick=()=>{store.set('orKey',$('#orK').value.trim());const r=$('#orR');if(r)r.textContent=store.get('orKey','')?'✓ اتحفظ مفتاح OpenRouter':'اتمسح';toast('تم الحفظ')};
+   $('#orT').onclick=async()=>{const r=$('#orR');r.textContent='…بختبر';try{await orJson('أعد {"ok":true} بس',"light");r.textContent='✓ OpenRouter شغال ومفتاحك مقبول'}catch(e){r.textContent='✗ '+(e&&e.code==='rate_limited'?'الحد خلص دلوقتي — المفتاح نفسه مقبول':'المفتاح مرفوض أو الشبكة واقفة: '+((e&&e.message)||''))}};
+  }
+  const an=$('#aiNow');if(an){const l=store.get('aiLast',null);const names=aiProviders();
+   an.textContent=names.length?('المزوّدين المتاحين بالترتيب: '+names.join(' ← ')+(l&&l.p?' · آخر رد من '+l.p:'')):'مفيش مزوّد متاح — ضيف مفتاح Gemini الأول.'}
  }catch(e){}
  $('#apiT').onclick=async()=>{
   $('#apiR').textContent='…';
@@ -7863,175 +7978,6 @@ window.LUMEN_PERSONA = [
 '- في أي إجابة من ملف، اربط كل نقطة بالصفحة اللي جبتها منها، ومتخلطش نقطة من صفحة وتنسبها لصفحة تانية.',
 '- حافظ على شكل الرد المطلوب في المهمة (JSON أو نص) زي ما هو بالحرف.'
 ].join('\n');
-</script>
-<script>
-/* ===== 3.10: موديل ذكي على الجهاز (اختياري) — llama.cpp جوه التطبيق، من غير نت ولا مفتاح ===== */
-(function(){
- if(!window.LumenLLM){ /* مش أندرويد أو النسخة القديمة */ }
- const MODELS={
-  qwen:{
-   id:'qwen3-4b', name:'Qwen3 4B', file:'qwen3-4b-q4km.gguf', bytes:2497281120,
-   sha:'3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597',
-   url:'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
-   size:'٢٫٥ جيجا', speed:'٣–٥ كلمة في الثانية', note:'الأذكى في الفهم والاستنتاج'
-  },
-  hala:{
-   id:'hala-1.2b', name:'Hala 1.2B', file:'hala-1.2b-q4km.gguf', bytes:730895136,
-   sha:'61e4ba50e81d4fc65eee0dcefb8d922fcc918745dab7e9c6588099017d11408c',
-   url:'https://huggingface.co/mradermacher/Hala-1.2B-GGUF/resolve/63a61d514303912e61bb43bff56f69d903f3c4bf/Hala-1.2B.Q4_K_M.gguf',
-   size:'٧٣٠ ميجا', speed:'١٢–١٨ كلمة في الثانية', note:'أخف وأسرع، ومتخصص عربي'
-  }
- };
- const cur=()=>MODELS[store.get('llmModel','qwen')]||MODELS.qwen;
- let rid=0, pending={}, busy=false, lastTps=store.get('llmTps',0)||0;
-
- function bridge(){return window.LumenLLM||null}
- function st(){try{return JSON.parse(bridge().fileState(cur().file))}catch(e){return {exists:false,bytes:0,part:0}}}
- function mode(){return store.get('llmMode','auto')}   /* off | auto | always */
- function ready(){const s=st();return !!(s&&s.exists&&s.bytes>=cur().bytes*0.99)}
- function wantOffline(){
-  if(!bridge())return false;
-  const m=mode();
-  if(m==='off')return false;
-  if(m==='always')return ready();
-  return ready()&&(typeof navigator!=='undefined'&&navigator.onLine===false);
- }
- window.__llmOn=wantOffline;
-
- function chatml(system,user){
-  return '<|im_start|>system\n'+system+'<|im_end|>\n<|im_start|>user\n'+user+'<|im_end|>\n<|im_start|>assistant\n';
- }
- function gen(prompt,max,onPiece){
-  return new Promise((res,rej)=>{
-   if(!bridge())return rej({code:'no_bridge',message:'الموديل على الجهاز مش متاح في النسخة دي.'});
-   if(busy)return rej({code:'busy',message:'الموديل مشغول، استنى الرد يخلص.'});
-   busy=true;
-   const id=++rid;
-   pending[id]={res:res,rej:rej,buf:'',onPiece:onPiece};
-   try{bridge().start(prompt,max,id)}catch(e){busy=false;delete pending[id];rej({code:'llm',message:String(e)})}
-  });
- }
- window.__llmPiece=function(id,t){
-  const p=pending[id];if(!p)return;
-  p.buf+=t;
-  if(p.onPiece){try{p.onPiece(p.buf)}catch(e){}}
- };
- window.__llmDone=function(id,t,tok,tps,err){
-  const p=pending[id];if(!p)return;
-  delete pending[id];busy=false;
-  if(t&&t.length)p.buf+=t;
-  if(tps&&tps>0){lastTps=tps;store.set('llmTps',tps)}
-  if(err&&err!=='cancelled')return p.rej({code:'llm',message:err});
-  p.res({text:p.buf,tokens:tok,tps:tps});
- };
- window.__llmLoaded=function(ok,err){
-  const el=$('#llmState');
-  if(el)llmRender();
-  if(ok)toast('الموديل جاهز على الجهاز');
-  else if(err&&err!=='unloaded')toast('تعذّر تحميل الموديل: '+err);
- };
- window.__llmProg=function(done,total,final,err){
-  const el=$('#llmBar');
-  if(el&&done>=0&&total>0){
-   const pc=Math.min(100,Math.round(done/total*100));
-   el.style.width=pc+'%';
-  }
-  if(final){toast('الموديل اتنزّل واتأكد ✓');llmLoad()}
-  else if(err&&err!=='deleted')toast('التنزيل وقف: '+err);
-  llmRender();
- };
-
- /* الرد كـ JSON — للامتحانات والتحليل. بنقطعه من أول قوس لآخر قوس. */
- function grabJson(txt){
-  const s=String(txt||'').replace(/```[a-z]*/gi,'');
-  const a=s.search(/[\[{]/);if(a<0)return null;
-  const open=s[a], close=open==='{'?'}':']';
-  const b=s.lastIndexOf(close);
-  if(b<=a)return null;
-  try{return JSON.parse(s.slice(a,b+1))}catch(e){return null}
- }
- window.__llmJson=async function(prompt,o){
-  const per=String(window.LUMEN_PERSONA||'');
-  const max=(o&&o.maxTokens)||420;
-  const r=await gen(chatml(per,'أعد JSON فقط بدون أي كلام قبله أو بعده.\n\n'+prompt),max);
-  const j=grabJson(r.text);
-  if(!j)throw {code:'offline_json',message:'الموديل على الجهاز رد بصيغة مش مفهومة. جرّب تاني أو استخدم Gemini.'};
-  return j;
- };
-
- /* ---------- واجهة الإعدادات ---------- */
- function llmLoad(){
-  if(!bridge())return;
-  const m=cur();
-  try{bridge().load(m.file,Math.max(2,Math.min(4,(navigator.hardwareConcurrency||4)-1)),4096)}catch(e){}
- }
- function llmRender(){
-  const el=$('#llmCard');if(!el)return;
-  const b=bridge();
-  const m=cur(), s=st();
-  const loaded=b?(()=>{try{return b.isLoaded()}catch(e){return false}})():false;
-  const info=b?(()=>{try{return JSON.parse(b.info())}catch(e){return null}})():null;
-  const dl=s.part?s.part:0;
-  const pct=s.exists?100:(m.bytes?Math.round((dl/m.bytes)*100):0);
-  $('#llmState').innerHTML=
-   (!b?'<div class="mut">النسخة دي مش بتدعم الموديل على الجهاز.</div>':(
-    s.exists
-     ? '<div class="gt">✓ '+esc(m.name)+' متحمّل على جهازك ('+esc(m.size)+')'+(loaded?' — شغال دلوقتي':'')+'</div>'
-     : (dl?'<div class="mut">بينزّل… '+nAr(pct)+'٪ ('+esc(m.size)+')</div><div class="bar"><i id="llmBar" style="width:'+pct+'%"></i></div>'
-        : '<div class="mut">لسه مش متحمّل. الحجم '+esc(m.size)+' وسرعته على تليفونك حوالي '+esc(m.speed)+'.</div>'))
-   )+
-   (info?'<div class="mut" style="font-size:12px">رام التليفون: '+nAr(Math.round((info.ramMb||0)/1024))+' جيجا · متاح '+nAr(Math.round((info.freeMb||0)/1024))+' جيجا · أنوية '+nAr(info.cores||0)+'</div>':'')+
-   (lastTps?'<div class="mut" style="font-size:12px">آخر قياس: '+nAr(Math.round(lastTps))+' كلمة في الثانية على جهازك.</div>':'');
-  const dlBtn=$('#llmDl'), del=$('#llmDel'), bench=$('#llmBench');
-  if(dlBtn){dlBtn.textContent=s.exists?'إعادة التنزيل':'نزّل الموديل ('+m.size+')';dlBtn.disabled=!b||!!dl}
-  if(del)del.style.display=s.exists?'':'none';
-  if(bench)bench.disabled=!s.exists||!b;
-  const mm=$('#llmMode');if(mm)mm.value=mode();
-  const ms=$('#llmPick');if(ms)ms.value=store.get('llmModel','qwen');
- }
- function llmCard(){
-  if($('#llmCard'))return;
-  const host=$('#sett');if(!host)return;
-  const d=document.createElement('div');
-  d.className='card';d.id='llmCard';
-  d.innerHTML='<h3>موديل ذكي على الجهاز (اختياري)</h3>'+
-   '<div class="mut">موديل شغال جوه التطبيق من غير نت ومن غير مفتاح. بيقرا صفحات ملفاتك اللي ليها علاقة بسؤالك ويرد منها، وكل نقطة معاها صفحتها. أبطأ من Gemini بكتير، ومش بديل عنه لما يكون فيه نت.</div>'+
-   '<div class="mut" style="margin-top:6px">اختار الموديل:</div>'+
-   '<div class="row"><select id="llmPick"><option value="qwen">Qwen3 4B — الأذكى (٢٫٥ جيجا)</option><option value="hala">Hala 1.2B — الأسرع (٧٣٠ ميجا)</option></select></div>'+
-   '<div id="llmState" class="mut" style="margin-top:6px"></div>'+
-   '<div class="row" style="margin-top:8px"><button id="llmDl" class="sm">نزّل الموديل</button><button id="llmBench" class="ghost sm fit">قِس السرعة</button></div>'+
-   '<div class="row"><button id="llmDel" class="ghost sm fit" style="display:none">امسح الموديل من الجهاز</button></div>'+
-   '<div class="mut" style="margin-top:8px">امتى يستخدمه؟</div>'+
-   '<div class="row"><select id="llmMode"><option value="auto">لما مفيش نت بس</option><option value="always">دايماً لو متحمّل</option><option value="off">مقفول</option></select></div>';
-  host.appendChild(d);
-  $('#llmPick').onchange=e=>{store.set('llmModel',e.target.value);try{bridge().unload()}catch(x){};llmRender();setTimeout(llmLoad,300)};
-  $('#llmMode').onchange=e=>{store.set('llmMode',e.target.value);toast(e.target.value==='off'?'الموديل على الجهاز مقفول':'تمام')};
-  $('#llmDl').onclick=()=>{
-   const m=cur();
-   if(!bridge())return toast('مش متاح في النسخة دي');
-   if(!navigator.onLine)return toast('محتاج نت مرة واحدة بس للتنزيل');
-   toast('بنزّل '+m.name+' ('+m.size+') — سيب التطبيق مفتوح');
-   bridge().download(m.url,m.file,m.bytes,m.sha);
-   llmRender();
-  };
-  $('#llmDel').onclick=e=>arm(e.currentTarget,()=>{bridge().unload();bridge().delete(cur().file);llmRender();toast('اتمسح من الجهاز')});
-  $('#llmBench').onclick=async()=>{
-   const b=$('#llmBench');b.disabled=true;b.textContent='بيقيس…';
-   try{
-    if(!(bridge()&&bridge().isLoaded())){llmLoad();await waitMs(4000)}
-    const t0=Date.now();
-    const r=await gen(chatml('أنت مساعد عربي موجز.','اشرح في سطرين إيه أهمية النيتروجين في النبات.'),64);
-    const secs=(Date.now()-t0)/1000;
-    toast('سرعته على تليفونك: '+nAr(Math.round((r.tokens||64)/secs))+' كلمة في الثانية');
-   }catch(e){toast('القياس فشل: '+((e&&e.message)||e))}
-   b.disabled=false;b.textContent='قِس السرعة';llmRender();
-  };
-  llmRender();
- }
- window.LLM={render:llmRender,load:llmLoad,card:llmCard,ready:ready,models:MODELS,cur:cur};
- setTimeout(()=>{try{llmCard()}catch(e){}},1200);
-})();
-
 </script>
 </body>
 </html>
