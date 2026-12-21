@@ -90,9 +90,6 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setGeolocationEnabled(true);
 
-catch (Exception ignored) {
-        }
-
         web.addJavascriptInterface(new Bridge(), "RafiqAndroid");
 
         web.setWebViewClient(new WebViewClient() {
