@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, String> ttsOut = new java.util.concurrent.ConcurrentHashMap<String, String>();
     private final java.util.Map<String, OutputStream> outStreams = new java.util.concurrent.ConcurrentHashMap<String, OutputStream>();
     private final java.util.Map<String, Uri> outUris = new java.util.concurrent.ConcurrentHashMap<String, Uri>();
+    private PowerManager.WakeLock audioLock;
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -88,6 +89,14 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setSupportMultipleWindows(true);
         s.setGeolocationEnabled(true);
+
+        /* 3.5: صوت الحلقة بييجي من خدمة الأصوات العصبية (Edge)، والخدمة بترفض
+           طلبات الويب اللي الـUser-Agent بتاعها أندرويد. نخلي الويب يبان زي Edge
+           على الكمبيوتر عشان الصوت يشتغل. باقي حاجات التطبيق مش بتعتمد على الـUA. */
+        try {
+            s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
+        } catch (Exception ignored) {
+        }
 
         web.addJavascriptInterface(new Bridge(), "RafiqAndroid");
 
@@ -344,6 +353,29 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+
+        /* 3.5: الحلقة بتتسمع من ملف صوت محفوظ. نخلي المعالج صاحي وقت التشغيل
+           عشان الصوت يكمّل والشاشة مقفولة. */
+        @JavascriptInterface
+        public String audioKeep(boolean on) {
+            try {
+                if (on) {
+                    if (audioLock == null) {
+                        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                        audioLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumen:podcast");
+                        audioLock.setReferenceCounted(false);
+                    }
+                    audioLock.acquire(60 * 60 * 1000L);
+                    return "on";
+                }
+                if (audioLock != null && audioLock.isHeld()) {
+                    audioLock.release();
+                }
+                return "off";
+            } catch (Exception e) {
+                return "err";
+            }
+        }
 
         @JavascriptInterface
         public String notify(String title, String body) {
