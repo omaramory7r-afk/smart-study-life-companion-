@@ -51,6 +51,18 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Install NDK and CMake for the on-device model
+        if: steps.guard.outputs.ok == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
+          ls "$ANDROID_HOME/ndk"
+
+      - name: Fetch llama.cpp (pinned)
+        if: steps.guard.outputs.ok == 'true'
+        run: |
+          git clone --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp android/app/src/main/cpp/llama.cpp
+          du -sh android/app/src/main/cpp/llama.cpp
+
       - name: Stage the web app inside the APK
         if: steps.guard.outputs.ok == 'true'
         run: |
