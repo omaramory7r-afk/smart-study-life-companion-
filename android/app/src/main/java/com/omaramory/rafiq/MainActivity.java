@@ -667,19 +667,19 @@ public class MainActivity extends Activity {
 
         /* بودكاست: طابور كامل مرة واحدة، فالصوت بيكمل والشاشة مقفولة */
         @JavascriptInterface
-        public String ttsPlay(String partsJson, String lang, float rate, int from) {
+        public String ttsPlay(String partsJoined, String lang, float rate, int from) {
             if (tts == null || !ttsReady) {
                 return "notready";
             }
             try {
+                if (partsJoined == null || partsJoined.trim().isEmpty()) {
+                    return "empty";
+                }
+                String[] raw = partsJoined.split("\\|\\|\\|");
                 java.util.ArrayList<String> parts = new java.util.ArrayList<String>();
-                if (partsJson != null && partsJson.length() > 0) {
-                    org.json.JSONArray a = new org.json.JSONArray(partsJson);
-                    for (int i = 0; i < a.length(); i++) {
-                        String v = a.optString(i, "");
-                        if (v != null && !v.trim().isEmpty()) {
-                            parts.add(v);
-                        }
+                for (int i = 0; i < raw.length; i++) {
+                    if (raw[i] != null && !raw[i].trim().isEmpty()) {
+                        parts.add(raw[i]);
                     }
                 }
                 if (parts.isEmpty()) {
@@ -696,10 +696,8 @@ public class MainActivity extends Activity {
                 int start = Math.max(0, Math.min(from, parts.size() - 1));
                 boolean first = true;
                 for (int i = start; i < parts.size(); i++) {
-                    String t = parts.get(i);
-                    java.util.HashMap<String, String> prm = new java.util.HashMap<String, String>();
-                    prm.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "p" + i);
-                    int r = tts.speak(t, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, prm, "p" + i);
+                    Bundle prm = new Bundle();
+                    int r = tts.speak(parts.get(i), first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, prm, "p" + i);
                     if (r != TextToSpeech.SUCCESS) {
                         return first ? "error" : "ok";
                     }
