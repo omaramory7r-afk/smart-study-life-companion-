@@ -81,7 +81,7 @@ jobs:
             echo "signing secrets are missing"; exit 1
           fi
           set +e
-          gradle -p android assembleRelease assembleDebug --no-daemon > build.log 2>&1
+          gradle -p android clean assembleRelease assembleDebug --no-daemon --no-build-cache > build.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
             echo "================ FIRST ERRORS ================"
