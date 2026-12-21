@@ -19,23 +19,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # لو الكوميت مالوش index.html (زي كوميت مسح الملف قبل رفع الجديد)
+      # بنخرج بهدوء بدل ما البيلد يفشل ويزوّد ضوضاء حمراء في التاريخ.
+      - name: Guard — skip when there is no index.html
+        id: guard
+        run: |
+          if [ -f index.html ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::index.html is missing in this commit — skipping the build."
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.guard.outputs.ok == 'true'
         with:
           node-version: '20'
 
       - name: Check the app's JavaScript before building
+        if: steps.guard.outputs.ok == 'true'
         run: node .github/scripts/check-inline-js.mjs index.html
 
       - uses: actions/setup-java@v4
+        if: steps.guard.outputs.ok == 'true'
         with:
           distribution: temurin
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.guard.outputs.ok == 'true'
         with:
           gradle-version: '8.7'
 
       - name: Stage the web app inside the APK
+        if: steps.guard.outputs.ok == 'true'
         run: |
           mkdir -p android/app/src/main/assets
           cp index.html android/app/src/main/assets/index.html
@@ -43,6 +60,7 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Restore the signing keystore
+        if: steps.guard.outputs.ok == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -52,6 +70,7 @@ jobs:
           ls -l android/keystore/rafiq.jks
 
       - name: Build signed APKs
+        if: steps.guard.outputs.ok == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -63,6 +82,7 @@ jobs:
           gradle -p android assembleRelease assembleDebug --no-daemon --stacktrace
 
       - name: Verify the signature and collect the APK
+        if: steps.guard.outputs.ok == 'true'
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           cp android/app/build/outputs/apk/release/app-release.apk rafiq-study-app.apk
@@ -72,12 +92,14 @@ jobs:
           echo "CERT=$(unzip -p rafiq-study-app.apk META-INF/CERT.RSA > /tmp/c.der 2>/dev/null; keytool -printcert -file /tmp/c.der 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: //')" >> $GITHUB_ENV
 
       - uses: actions/upload-artifact@v4
+        if: steps.guard.outputs.ok == 'true'
         with:
           name: rafiq-study-app-apk
           path: rafiq-study-app.apk
           if-no-files-found: error
 
       - name: Publish a release with the APK
+        if: steps.guard.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
