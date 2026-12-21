@@ -697,11 +697,78 @@ window.__aiAny=aiAny;
 
 /* ---------- 3.11: طبقة المزوّدين — Gemini الأول، وبعده أي مزوّد حطيت مفتاحه، وكل واحد بيكمّل التاني لو وقع ---------- */
 function orKey(){return String(store.get('orKey','')||'').trim()}
-const GROQ_MODEL={big:'openai/gpt-oss-120b',light:'llama-3.1-8b-instant'};
-const OR_MODEL={
- big:['z-ai/glm-5.3:free','google/gemma-4-31b-it:free','openrouter/free'],
- light:['nvidia/nemotron-3.5-lightning:free','liquid/lfm-3-1.7b:free','openrouter/free']
+/* 3.11.1: مفيش أسماء موديلات مكتوبة بالظبط — بنجيب قائمة المزوّد الحقيقية وبنختار منها،
+   وبنحفظ الاختيار، ولو الموديل راح أو اتغير بنجيب القائمة تاني ونجرب اللي بعدها. */
+const MODEL_CACHE='aiModels', MODEL_TTL=7*864e5;
+const GROQ_PREF={
+ big:[/gpt-oss-120b/i,/llama-3\.3-70b/i,/llama-3\.1-70b/i,/qwen3?-32b/i,/deepseek/i,/mixtral/i,/70b/i],
+ light:[/gpt-oss-20b/i,/llama-3\.1-8b/i,/llama3-8b/i,/gemma2-9b/i,/qwen3?-8b/i,/instant/i,/small/i,/mini/i,/8b/i]
 };
+const OR_PREF={
+ big:[/glm-5/i,/gemma-4-31b/i,/nemotron-3\.5-super/i,/deepseek-chat/i,/qwen3/i,/gpt-oss-120b/i,/free/i],
+ light:[/lightning/i,/nano/i,/lfm/i,/flash/i,/3b/i,/1\.7b/i,/free/i]
+};
+const MODEL_FALLBACK={groq:['openai/gpt-oss-120b','llama-3.3-70b-versatile','llama-3.1-8b-instant','gemma2-9b-it'],openrouter:['openrouter/free']};
+function pickFrom(ids,prefs){for(let i=0;i<prefs.length;i++){const hit=ids.filter(id=>prefs[i].test(id))[0];if(hit)return hit}return ''}
+async function listGroq(){
+ const key=groqKey();if(!key)return [];
+ const r=await fetch('https://api.groq.com/openai/v1/models',{headers:{'Authorization':'Bearer '+key}});
+ const raw=await r.text().catch(()=>'');
+ if(!r.ok)throw {code:'groq_models',status:r.status,message:'Groq models: HTTP '+r.status+' '+(raw||'').slice(0,140)};
+ let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
+ return ((d&&d.data)||[]).map(x=>x&&x.id).filter(Boolean);
+}
+async function listOr(){
+ const r=await fetch('https://openrouter.ai/api/v1/models');
+ if(!r.ok)throw {code:'or_models',status:r.status,message:'OpenRouter models: HTTP '+r.status};
+ const d=await r.json().catch(()=>null);
+ const out=[];
+ ((d&&d.data)||[]).forEach(m=>{
+  const pr=m.pricing||{};
+  const free=(String(pr.prompt)==='0')&&(String(pr.completion)==='0');
+  if(free&&m.id)out.push(m.id);
+ });
+ return out;
+}
+async function modelsFor(pv,force){
+ const cache=store.get(MODEL_CACHE,{})||{};
+ const hit=cache[pv];
+ if(!force&&hit&&hit.big&&(Date.now()-(hit.at||0))<MODEL_TTL)return hit;
+ let ids=[];
+ try{ids=(pv==='groq')?await listGroq():await listOr()}
+ catch(e){ids=[];try{store.set('aiErrP',{p:pv,msg:(e&&e.message)||'قائمة الموديلات فشلت',at:Date.now()})}catch(x){}}
+ let big='',light='';
+ if(ids.length){
+  const pref=(pv==='groq')?GROQ_PREF:OR_PREF;
+  big=pickFrom(ids,pref.big);light=pickFrom(ids,pref.light);
+  if(!big)big=light||ids[0];
+  if(!light)light=big;
+ }
+ const out={big:big,light:light,all:ids.slice(0,80),at:Date.now()};
+ if(big){cache[pv]=out;try{store.set(MODEL_CACHE,cache)}catch(e){}}
+ return out;
+}
+/* ترتيب المحاولات: المختار من القائمة، وبعده اللي يشبهه من نفس القائمة، وبعده أسماء احتياطية */
+async function candidates(pv,task,force){
+ const m=await modelsFor(pv,force);
+ const pref=((pv==='groq')?GROQ_PREF:OR_PREF)[task==='light'?'light':'big'];
+ const out=[];
+ const primary=task==='light'?m.light:m.big;
+ if(primary)out.push(primary);
+ (m.all||[]).forEach(id=>{if(out.indexOf(id)<0&&pref.some(re=>re.test(id)))out.push(id)});
+ (MODEL_FALLBACK[pv]||[]).forEach(id=>{if(out.indexOf(id)<0)out.push(id)});
+ return out.slice(0,6);
+}
+function noteModelOk(pv,id,task){
+ try{const cache=store.get(MODEL_CACHE,{})||{};const cur=cache[pv]||{};
+  if(task==='light')cur.light=id;else cur.big=id;
+  cur.at=Date.now();cache[pv]=cur;store.set(MODEL_CACHE,cache);
+  store.set('aiErrP',null);
+ }catch(e){}
+}
+function noteModelErr(pv,msg){
+ try{store.set('aiErrP',{p:pv,msg:String(msg||'').slice(0,300),at:Date.now()})}catch(e){}
+}
 function gemKey(){try{return String((window.Gemini&&window.Gemini.key&&window.Gemini.key())||'').trim()}catch(e){return ''}}
 function aiProviders(){const a=[];if(gemKey())a.push('gemini');if(groqKey())a.push('groq');if(orKey())a.push('openrouter');return a}
 function grabJsonText(txt){
@@ -713,41 +780,67 @@ function grabJsonText(txt){
 }
 async function groqJsonT(prompt,task){
  const key=groqKey();
- if(!key)throw {code:'nokey2',message:'مفيش مفتاح احتياطي'};
+ if(!key)throw {code:'nokey2',message:'مفيش مفتاح Groq'};
  const sys=window.LUMEN_PERSONA||'';
- const model=GROQ_MODEL[task==='light'?'light':'big'];
- const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-  body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
- const raw=await r.text().catch(()=>'');
- if(!r.ok)throw {code:r.status===429?'rate_limited':'groq',status:r.status,message:'Groq: HTTP '+r.status+' '+(raw||'').slice(0,160)};
- let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
- const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
- const j=grabJsonText(txt);
- if(!j)throw {code:'groq_json',message:'Groq رجّع رد مش JSON'};
- return j;
-}
-async function orJson(prompt,task){
- const key=orKey();
- if(!key)throw {code:'nokey3',message:'مفيش مفتاح OpenRouter'};
- const sys=window.LUMEN_PERSONA||'';
- const list=OR_MODEL[task==='light'?'light':'big'];
- let last=null;
- for(let i=0;i<list.length;i++){
-  try{
-   const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://github.com/omaramory7r-afk/smart-study-life-companion-','X-Title':'Lumen'},
-    body:JSON.stringify({model:list[i],temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
-   const raw=await r.text().catch(()=>'');
+ const want=(task==='light')?'light':'big';
+ let last=null,force=false;
+ for(let round=0;round<2;round++){
+  const list=await candidates('groq',want,force);
+  for(let i=0;i<list.length;i++){
+   const model=list[i];
+   let r,raw='';
+   try{
+    r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+     body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+    raw=await r.text().catch(()=>'');
+   }catch(e){last={code:'network',message:'Groq: الشبكة واقفة'};break}
    if(!r.ok){
-    last={code:r.status===429?'rate_limited':'or',status:r.status,message:'OpenRouter: HTTP '+r.status+' '+(raw||'').slice(0,160)};
-    if(r.status===404||r.status===400)continue;   /* الموديل مش متاح — نجرب اللي بعده */
+    last={code:r.status===429?'rate_limited':'groq',status:r.status,message:'Groq ('+model+'): HTTP '+r.status+' '+(raw||'').slice(0,180)};
+    noteModelErr('groq',last.message);
+    if(r.status===404||r.status===400)continue;    /* الموديل مش موجود/مش متاح لحسابك — نجرب اللي بعده */
     throw last;
    }
    let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
    const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
    const j=grabJsonText(txt);
-   if(!j)throw {code:'or_json',message:'OpenRouter رجّع رد مش JSON'};
+   if(!j){last={code:'groq_json',message:'Groq رجّع رد مش JSON'};continue}
+   noteModelOk('groq',model,want);
    return j;
-  }catch(e){last=e;if(e&&e.code==='or_json')throw e}
+  }
+  force=true;   /* الموديلات اللي معانا مش شغالة — نجيب القائمة من المزوّد تاني ونجرب */
+ }
+ throw last||{code:'groq',message:'Groq فشل'};
+}
+async function orJson(prompt,task){
+ const key=orKey();
+ if(!key)throw {code:'nokey3',message:'مفيش مفتاح OpenRouter'};
+ const sys=window.LUMEN_PERSONA||'';
+ const want=(task==='light')?'light':'big';
+ let last=null,force=false;
+ for(let round=0;round<2;round++){
+  const list=await candidates('openrouter',want,force);
+  for(let i=0;i<list.length;i++){
+   const model=list[i];
+   let r,raw='';
+   try{
+    r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://github.com/omaramory7r-afk/smart-study-life-companion-','X-Title':'Lumen'},
+     body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+    raw=await r.text().catch(()=>'');
+   }catch(e){last={code:'network',message:'OpenRouter: الشبكة واقفة'};break}
+   if(!r.ok){
+    last={code:r.status===429?'rate_limited':'or',status:r.status,message:'OpenRouter ('+model+'): HTTP '+r.status+' '+(raw||'').slice(0,180)};
+    noteModelErr('openrouter',last.message);
+    if(r.status===404||r.status===400||r.status===403)continue;
+    throw last;
+   }
+   let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
+   const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
+   const j=grabJsonText(txt);
+   if(!j){last={code:'or_json',message:'OpenRouter رجّع رد مش JSON'};continue}
+   noteModelOk('openrouter',model,want);
+   return j;
+  }
+  force=true;
  }
  throw last||{code:'or',message:'OpenRouter فشل'};
 }
@@ -3094,7 +3187,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.11', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.11.1', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -3588,8 +3681,11 @@ if(typeof document!=='undefined'&&document.getElementById('apiK')){
    $('#orS').onclick=()=>{store.set('orKey',$('#orK').value.trim());const r=$('#orR');if(r)r.textContent=store.get('orKey','')?'✓ اتحفظ مفتاح OpenRouter':'اتمسح';toast('تم الحفظ')};
    $('#orT').onclick=async()=>{const r=$('#orR');r.textContent='…بختبر';try{await orJson('أعد {"ok":true} بس',"light");r.textContent='✓ OpenRouter شغال ومفتاحك مقبول'}catch(e){r.textContent='✗ '+(e&&e.code==='rate_limited'?'الحد خلص دلوقتي — المفتاح نفسه مقبول':'المفتاح مرفوض أو الشبكة واقفة: '+((e&&e.message)||''))}};
   }
-  const an=$('#aiNow');if(an){const l=store.get('aiLast',null);const names=aiProviders();
+   const an=$('#aiNow');if(an){const l=store.get('aiLast',null);const names=aiProviders();
    an.textContent=names.length?('المزوّدين المتاحين بالترتيب: '+names.join(' ← ')+(l&&l.p?' · آخر رد من '+l.p:'')):'مفيش مزوّد متاح — ضيف مفتاح Gemini الأول.'}
+  const ae=store.get('aiErrP',null);
+  if(ae&&ae.p&&ae.msg){const box=(ae.p==='groq')?$('#groqR'):(ae.p==='openrouter'?$('#orR'):null);
+   if(box)box.textContent='آخر رسالة من '+ae.p+': '+ae.msg}
  }catch(e){}
  $('#apiT').onclick=async()=>{
   $('#apiR').textContent='…';
