@@ -6419,7 +6419,7 @@ function webSpeak(text,rate,done){
 }
 function shutUp(){
  try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
- const N=nativeTts();if(N){try{N.ttsStop()}catch(e){}}
+ try{const N=window.RafiqAndroid;if(N&&N.ttsStop)N.ttsStop()}catch(e){}
 }
 
 /* ---------- توليد الحلقة ---------- */
@@ -6482,12 +6482,30 @@ function podPlayFrom(i){
  const N=nativeTts();
  if(N){
   try{
-   const r=String(N.ttsPlay(JSON.stringify(PD.pod.parts),'ar-EG',PD.rate,PD.i));
+   const r=String(N.ttsPlay(PD.pod.parts.join('|||'),'ar-EG',PD.rate,PD.i));
    if(r==='ok')return;
    if(r==='notready'){PD.retry=(PD.retry||0)+1;if(PD.retry<12){setTimeout(()=>{if(PD&&PD.playing)podPlayFrom(PD.i)},400);return}}
   }catch(e){}
  }
- podSpeakWeb(PD.i);
+ podSpeakNative(PD.i);
+}
+function podSpeakNative(i){
+ if(!PD)return;
+ PD.i=i;podRender();
+ let N=null;
+ try{N=(window.RafiqAndroid&&window.RafiqAndroid.ttsSpeak)?window.RafiqAndroid:null}catch(e){}
+ if(!N)return podSpeakWeb(i);
+ const prev=window.__ttsDone;
+ const go=(k)=>{
+  if(!PD||!PD.playing||k>=PD.pod.parts.length){window.__ttsDone=prev||function(){};if(PD){PD.playing=false;podRender()}return}
+  PD.i=k;podRender();
+  window.__ttsDone=()=>{window.__ttsDone=prev||function(){};if(!PD||!PD.playing)return;setTimeout(()=>go(k+1),120)};
+  let r='error';
+  try{r=String(N.ttsSpeak(PD.pod.parts[k],'ar-EG',PD.rate))}catch(e){r='error'}
+  if(r==='notready'){PD.retry=(PD.retry||0)+1;if(PD.retry<40)setTimeout(()=>go(k),300);else{window.__ttsDone=prev||function(){};podSpeakWeb(k)}return}
+  if(r!=='ok'){window.__ttsDone=prev||function(){};podSpeakWeb(k);return}
+ };
+ go(i);
 }
 function podSpeakWeb(i){
  if(!PD)return;
