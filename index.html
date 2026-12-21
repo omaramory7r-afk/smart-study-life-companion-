@@ -2697,7 +2697,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.33', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.4', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -6371,6 +6371,283 @@ function wbBoot(){
  window.wbOpen=wbOpen;window.wbNewFlow=wbNewFlow;window.wbSheet=wbSheet;window.wbGen=wbGen;window.wbAll=wbAll;window.wbHome=wbHome;window.wbSpeak=wbSpeak;
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wbBoot);else wbBoot();
+})();
+</script>
+
+<script>
+/* ===== 3.4: بودكاست من محاضراتك + قراءة الصور ===== */
+(function(){
+const PK='podcasts';
+const pods=()=>{const a=store.get(PK,[]);return Array.isArray(a)?a:[]};
+const podSet=a=>store.set(PK,a.slice(-40));
+const docsOf=async()=>{try{return (await LIB.all('docs'))||[]}catch(e){return []}};
+const css=`
+#podPlay{position:fixed;inset:0;z-index:97;display:none;background:#0B0D12;color:#fff;flex-direction:column}
+#podPlay.on{display:flex}
+#podPlay .hd{display:flex;align-items:center;gap:8px;padding:12px;font-size:13px;color:#C9D1E0}
+#podPlay .hd b{flex:1;color:#fff;font-weight:600}
+#podPlay .hd button{background:#1B1F28;color:#fff;border:0;border-radius:12px;padding:8px 10px;font-size:13px}
+#podPlay .art{margin:10px 16px;border-radius:18px;background:linear-gradient(150deg,#1E2A55,#4B1D6B 60%,#0B0D12);padding:22px 18px;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+#podPlay .art .t{font-size:19px;font-weight:700;line-height:1.5}
+#podPlay .art .s{font-size:12px;color:#C9D1E0}
+#podPlay .txt{padding:6px 18px 12px;font-size:15px;line-height:2;color:#D7DEEA;flex:1;overflow:auto}
+#podPlay .txt mark{background:#2C4A7C;color:#fff;border-radius:6px;padding:1px 4px}
+#podPlay .bar{display:flex;align-items:center;gap:10px;padding:8px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+#podPlay .bar button{background:#1B1F28;color:#fff;border:0;border-radius:24px;width:52px;height:52px;font-size:17px}
+#podPlay .bar .sp{width:auto;height:40px;border-radius:14px;padding:0 12px;font-size:13px}
+#podPlay .bar input{flex:1;accent-color:#5B8DEF}
+#podCard{margin-top:8px}
+#imgSh{position:fixed;inset:0;z-index:96;display:none;background:rgba(8,10,16,.6)}
+#imgSh.on{display:flex;align-items:flex-end}
+#imgSh .in{width:100%;max-width:640px;margin:0 auto;background-color:var(--bg);background-image:linear-gradient(var(--card),var(--card));border-radius:22px 22px 0 0;padding:14px;max-height:90vh;overflow:auto}
+#imgSh .pw{white-space:pre-wrap;line-height:1.9;font-size:14px;margin-top:8px}
+`;
+const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
+
+/* ---------- الصوت ---------- */
+function nativeTts(){try{return (window.RafiqAndroid&&window.RafiqAndroid.ttsPlay)?window.RafiqAndroid:null}catch(e){return null}}
+function webSpeak(text,rate,done){
+ if(!('speechSynthesis' in window)){if(done)setTimeout(done,Math.max(2000,text.split(/\s+/).length*330));return false}
+ try{speechSynthesis.cancel()}catch(e){}
+ try{
+  const u=new SpeechSynthesisUtterance(String(text||''));u.lang='ar-EG';u.rate=rate||1;
+  const vs=(speechSynthesis.getVoices&&speechSynthesis.getVoices())||[];
+  const ar=vs.find(v=>/^ar/i.test(v.lang));if(ar)u.voice=ar;
+  u.onend=()=>{if(done)done()};u.onerror=()=>{if(done)done()};
+  speechSynthesis.speak(u);return true;
+ }catch(e){return false}
+}
+function shutUp(){
+ try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
+ const N=nativeTts();if(N){try{N.ttsStop()}catch(e){}}
+}
+
+/* ---------- توليد الحلقة ---------- */
+function podPrompt(name,page,txt){
+ return 'أنت بتعمل حلقة بودكاست قصيرة بالعربي من صفحة محاضرة. من نص الصفحة دي فقط (ملف «'+name+'»'+(page?' صفحة '+page:'')+') اكتب حلقة من ٦ إلى ١٠ فقرات قصيرة، كل فقرة جملتين أو تلاتة (٢٥ إلى ٤٥ كلمة)، بترتيب منطقي: فكرة، شرح، مثال، خلاصة.\n'
+ +'اكتب بلغة المحاضرة، وبأسلوب مسموع (من غير رموز ولا جداول ولا معادلات طويلة). ممنوع أي معلومة من خارج النص.\n'
+ +'وحط في q جملة منقولة حرفيًا من نص الصفحة (٦ كلمات فأكثر) تدعم الحلقة كلها.\n'
+ +'أعد JSON فقط: {"title":"عنوان الحلقة","parts":["فقرة","فقرة"],"q":"الجملة المنقولة"}\n\nنص الصفحة:\n'+txt;
+}
+async function podGen(doc,pageIdx,stEl){
+ const pages=(doc.pages&&doc.pages.length)?doc.pages:[String(doc.text||'')];
+ const i=Math.max(0,Math.min(pages.length-1,pageIdx||0));
+ const txt=String(pages[i]||'').replace(/\s+/g,' ').trim();
+ if(txt.length<120)throw {code:'short',message:'الصفحة دي نصها قليل ('+nAr(txt.length)+' حرف) — يمكن صورة ممسوحة. جرّب صفحة تانية.'};
+ if(stEl)stEl.textContent='بكتب الحلقة من صفحة '+nAr(i+1)+'…';
+ const raw=await ai(podPrompt(doc.name,(doc.pages&&doc.pages.length)?i+1:0,cutAt(txt,6000)),{timeoutMs:45000});
+ const parts=(raw&&Array.isArray(raw.parts)?raw.parts:[]).map(x=>String(x||'').trim()).filter(x=>x.length>40);
+ if(!parts.length)throw {code:'empty',message:'الرد جه فاضي، جرّب تاني.'};
+ if(raw.q&&!gHas(txt,String(raw.q)))throw {code:'ungrounded',message:'الحلقة ما ارتبطتش بنص الصفحة، جرّب تاني.'};
+ const pod={id:'pod'+Date.now(),at:Date.now(),title:String(raw.title||'حلقة').slice(0,80),parts:parts.slice(0,12),src:{doc:doc.name,page:(doc.pages&&doc.pages.length)?i+1:0}};
+ const all=pods();all.push(pod);podSet(all);
+ return pod;
+}
+
+/* ---------- مشغّل البودكاست ---------- */
+let PD=null;
+function podEl(){
+ let el=document.getElementById('podPlay');
+ if(el)return el;
+ el=document.createElement('div');el.id='podPlay';
+ el.innerHTML='<div class="hd"><button id="podX">إغلاق</button><b id="podT"></b><button id="podSrc">المصدر</button></div>'
+  +'<div class="art"><div class="t" id="podArtT"></div><div class="s" id="podArtS"></div></div>'
+  +'<div class="txt" id="podTx"></div>'
+  +'<div class="bar"><button id="podPp">▶</button><input id="podSc" type="range" min="0" max="1000" value="0"><button class="sp" id="podSp">1x</button></div>';
+ document.body.appendChild(el);
+ document.getElementById('podX').onclick=()=>podClose();
+ document.getElementById('podPp').onclick=()=>podToggle();
+ document.getElementById('podSp').onclick=()=>{if(!PD)return;PD.rate=PD.rate>=1.5?1:PD.rate===1?1.25:1.5;document.getElementById('podSp').textContent=PD.rate+'x';if(PD.playing){podStopSpeech();podPlayFrom(PD.i)}};
+ document.getElementById('podSc').oninput=e=>{if(!PD)return;const n=PD.pod.parts.length;const i=Math.min(n-1,Math.max(0,Math.round((+e.target.value/1000)*(n-1))));podSeek(i)};
+ document.getElementById('podSrc').onclick=()=>{if(!PD||!PD.pod.src)return;try{srcOpen({doc:PD.pod.src.doc,page:PD.pod.src.page,quote:''})}catch(e){toast('المصدر: '+PD.pod.src.doc)}};
+ return el;
+}
+function podRender(){
+ if(!PD)return;
+ const p=PD.pod,i=PD.i;
+ document.getElementById('podT').textContent=p.title;
+ document.getElementById('podArtT').textContent=p.title;
+ document.getElementById('podArtS').textContent=(p.src?p.src.doc:'')+(p.src&&p.src.page?' — صفحة '+nAr(p.src.page):'')+' · فقرة '+nAr(i+1)+' من '+nAr(p.parts.length);
+ const tx=document.getElementById('podTx');
+ tx.innerHTML=PD.pod.parts.map((x,k)=>k===i?('<mark>'+esc(x)+'</mark>'):esc(x)).join(' ');
+ const m=tx.querySelector('mark');if(m&&m.scrollIntoView)try{m.scrollIntoView({block:'center'})}catch(e){}
+ const sc=document.getElementById('podSc');if(sc&&document.activeElement!==sc)sc.value=String(Math.round((i/Math.max(1,p.parts.length-1))*1000));
+ document.getElementById('podPp').textContent=PD.playing?'⏸':'▶';
+}
+function podStopSpeech(){shutUp()}
+function podPlayFrom(i){
+ if(!PD)return;
+ PD.i=Math.max(0,Math.min(PD.pod.parts.length-1,i));
+ PD.playing=true;podRender();
+ const N=nativeTts();
+ if(N){
+  try{
+   const r=String(N.ttsPlay(JSON.stringify(PD.pod.parts),'ar-EG',PD.rate,PD.i));
+   if(r==='ok')return;
+   if(r==='notready'){PD.retry=(PD.retry||0)+1;if(PD.retry<12){setTimeout(()=>{if(PD&&PD.playing)podPlayFrom(PD.i)},400);return}}
+  }catch(e){}
+ }
+ podSpeakWeb(PD.i);
+}
+function podSpeakWeb(i){
+ if(!PD)return;
+ PD.i=i;podRender();
+ webSpeak(PD.pod.parts[i],PD.rate,()=>{
+  if(!PD||!PD.playing)return;
+  if(PD.i<PD.pod.parts.length-1)podSpeakWeb(PD.i+1);
+  else{PD.playing=false;podRender()}
+ });
+}
+window.__ttsAt=function(i){
+ if(!PD)return;
+ const k=+i;if(!isFinite(k)||k<0)return;
+ if(k!==PD.i){PD.i=k;podRender()}
+};
+window.__ttsDone=function(){
+ if(PD&&PD.playing){PD.playing=false;podRender()}
+};
+function podToggle(){
+ if(!PD)return;
+ if(PD.playing){PD.playing=false;podStopSpeech();podRender()}
+ else podPlayFrom(PD.i);
+}
+function podSeek(i){
+ if(!PD)return;
+ PD.i=i;podRender();
+ if(PD.playing){podStopSpeech();podPlayFrom(i)}
+}
+function podOpen(pod){
+ if(!pod)return;
+ podClose();
+ PD={pod:pod,i:0,playing:true,rate:1};
+ podEl().classList.add('on');
+ podRender();
+ podPlayFrom(0);
+}
+function podClose(){
+ if(PD){PD.playing=false}
+ shutUp();PD=null;
+ const el=document.getElementById('podPlay');if(el)el.classList.remove('on');
+}
+
+/* ---------- اختيار الملف والصفحة للحلقة ---------- */
+async function podNew(){
+ const docs=await docsOf();
+ let sh=document.getElementById('podPick');
+ if(!sh){sh=document.createElement('div');sh.id='podPick';sh.className='qsheet';sh.style.display='none';sh.style.zIndex='96';document.body.appendChild(sh)}
+ sh.innerHTML='<div class="qsheet-in" style="max-width:620px"><div class="qsheet-h">حلقة بودكاست من أي ملف؟</div>'
+  +'<div class="wbBox">'+(docs.length?docs.map((d,i)=>'<button data-d="'+i+'"><span dir="auto">'+esc(d.name)+'</span><span class="mut">'+nAr((d.pages&&d.pages.length)||0)+' صفحة</span></button>').join(''):'<div class="mut" style="padding:10px">مفيش ملفات محفوظة. ارفع محاضرة الأول.</div>')+'</div>'
+  +'<div id="podPgBox"></div><div class="mut" id="podSt"></div>'
+  +'<div class="row" style="margin-top:10px"><button class="ghost sm fit" id="podX2">إغلاق</button></div></div>';
+ sh.style.display='flex';
+ document.getElementById('podX2').onclick=()=>{sh.style.display='none'};
+ sh.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+  const d=docs[+b.dataset.d];const np=(d.pages&&d.pages.length)||1;
+  document.getElementById('podPgBox').innerHTML='<div class="row" style="margin-top:8px"><select id="podPg" class="fit">'+Array.from({length:np},(_,i)=>'<option value="'+i+'">صفحة '+nAr(i+1)+'</option>').join('')+'</select><button class="fit" id="podGo">اعمل الحلقة</button></div>';
+  document.getElementById('podGo').onclick=async()=>{
+   const st2=document.getElementById('podSt');document.getElementById('podGo').disabled=true;
+   try{const p=await podGen(d,+document.getElementById('podPg').value||0,st2);sh.style.display='none';podHome();podOpen(p)}
+   catch(e){st2.textContent=errMsg(e);document.getElementById('podGo').disabled=false}
+  };
+ });
+}
+
+/* ---------- قراءة صورة صفحة (Gemini vision) ---------- */
+function imgKey(){return String(store.get('apiK','')||'').trim()}
+function imgModel(){const m=store.get('aim','max');return m==='fast'?'gemini-3.5-flash-lite':m==='mid'?'gemini-4-hydrogen':'gemini-4-carbon'}
+async function imgRead(file){
+ if(!imgKey())throw {code:'nokey',message:'أضف مفتاح Gemini من الإعدادات الأول.'};
+ const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result||'').split(',')[1]||'');fr.onerror=()=>no({code:'read',message:'تعذّرت قراءة الصورة'});fr.readAsDataURL(file)});
+ if(!b64)throw {code:'read',message:'الصورة فاضية'};
+ const body={contents:[{role:'user',parts:[{text:'اقرأ النص اللي في صورة الصفحة دي بالكامل وبالعربي، وبعدين اشرح أهم ٥ نقاط فيها شرحًا بسيطًا لطالب. لو مفيش نص واضح في الصورة، قول كده بصراحة بدل ما تخترع. متضيفش أي معلومة مش موجودة في الصورة.'},{inline_data:{mime_type:file.type||'image/jpeg',data:b64}}]}],generationConfig:{maxOutputTokens:4096}};
+ const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(imgModel())+':generateContent?key='+encodeURIComponent(imgKey());
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const d=await r.json().catch(()=>null);
+ if(!r.ok){const msg=(d&&d.error&&d.error.message)||('HTTP '+r.status);
+  throw {code:'api',message:/api[ _-]?key/i.test(msg)?'مفتاح Gemini غير صحيح.':r.status===429?'تجاوزت حد الاستخدام، جرّب بعد شوية.':('Gemini: '+String(msg).slice(0,120))}}
+ const c=d&&d.candidates&&d.candidates[0];
+ const text=((c&&c.content&&c.content.parts)||[]).filter(p=>p&&p.text&&!p.thought).map(p=>p.text).join('').trim();
+ if(!text)throw {code:'empty',message:'مفيش رد من Gemini — جرّب صورة أوضح.'};
+ return text;
+}
+function imgSheet(text,fileName){
+ let el=document.getElementById('imgSh');
+ if(!el){el=document.createElement('div');el.id='imgSh';document.body.appendChild(el)}
+ const subs=(store.get('subs',[])||[]).map(s=>s.n);
+ el.innerHTML='<div class="in"><div style="text-align:center;font-weight:700">قراءة الصفحة</div>'
+  +'<div class="mut" style="font-size:12px;margin-top:4px">'+esc(fileName||'')+' — النص والشرح اتقروا من الصورة بمفتاحك.</div>'
+  +'<div class="pw" id="imgTxt" dir="auto"></div>'
+  +'<div class="row" style="margin-top:10px"><select id="imgSub" class="fit">'+(subs.length?subs.map(s=>'<option>'+esc(s)+'</option>').join(''):'<option value="">بدون مادة</option>')+'</select><button class="fit" id="imgSave">احفظ في المادة</button></div>'
+  +'<div class="row" style="margin-top:8px"><button class="ghost sm fit" id="imgX">إغلاق</button></div></div>';
+ document.getElementById('imgTxt').textContent=text;
+ el.classList.add('on');
+ document.getElementById('imgX').onclick=()=>el.classList.remove('on');
+ document.getElementById('imgSave').onclick=async()=>{
+  const sub=document.getElementById('imgSub').value;
+  const name='صورة — '+new Date().toLocaleDateString('ar-EG',{day:'numeric',month:'short'})+' — '+(fileName||'صفحة');
+  try{
+   await libSaveDoc(name,text,null,null);
+   if(sub&&window.subDocs&&window.subDocs.set){
+    const cur=window.subDocs.list(sub).slice();
+    const docs=await docsOf();const d=docs.find(x=>x.name===name);
+    if(d&&cur.indexOf(d.id)<0){cur.push(d.id);window.subDocs.set(sub,cur)}
+   }
+   toast(sub?('اتحفظت في '+sub):'اتحفظت في المحفوظات');
+   el.classList.remove('on');
+   try{window.__volReset&&window.__volReset()}catch(e){}
+  }catch(e){toast('تعذّر الحفظ')}
+ };
+}
+async function imgFlow(){
+ let inp=document.getElementById('imgIn');
+ if(!inp){inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.id='imgIn';inp.hidden=true;document.body.appendChild(inp);
+  inp.onchange=async e=>{
+   const f=e.target.files&&e.target.files[0];e.target.value='';
+   if(!f)return;
+   const t=document.createElement('div');t.style.cssText='position:fixed;left:12px;right:12px;bottom:90px;z-index:96;background:var(--card);padding:12px;border-radius:12px;font-size:13px';
+   t.textContent='بقرا الصورة…';document.body.appendChild(t);
+   try{const text=await imgRead(f);t.remove();imgSheet(text,f.name)}
+   catch(err){t.remove();toast(err.message||'تعذّرت قراءة الصورة')}
+  };}
+ inp.click();
+}
+
+/* ---------- قائمة ---------- */
+function podHome(){
+ const host=document.getElementById('podHome');if(!host)return;
+ const all=pods().slice().reverse();
+ host.innerHTML='<div class="card"><h3>حلقات البودكاست</h3>'
+  +'<div class="mut">حلقة من صفحة في ملفاتك، بصوت الجهاز، وبتكمل شغالة والشاشة مقفولة.</div>'
+  +'<div class="row"><button id="podNew" style="width:100%">حلقة جديدة</button></div>'
+  +(all.length?('<div class="wbBox">'+all.slice(0,8).map(p=>'<button data-pod="'+esc(p.id)+'"><span>'+esc(p.title)+'<br><span class="mut" style="font-size:12px">'+esc((p.src&&p.src.doc)||'')+((p.src&&p.src.page)?' — صفحة '+nAr(p.src.page):'')+'</span></span><span class="mut">شغّل</span></button>').join('')+'</div>'):'')
+  +'</div>';
+ const b=document.getElementById('podNew');if(b)b.onclick=()=>podNew();
+ host.querySelectorAll('[data-pod]').forEach(x=>x.onclick=()=>{const p=pods().find(y=>y.id===x.dataset.pod);if(p)podOpen(p)});
+}
+function boot(){
+ const mind=document.getElementById('mind');
+ if(mind){
+  const host=document.createElement('div');host.id='podHome';
+  const wb=document.getElementById('wbHome');
+  if(wb&&wb.nextSibling)mind.insertBefore(host,wb.nextSibling);else mind.insertBefore(host,mind.firstChild);
+ }
+ podHome();
+ window.podOpen=podOpen;window.podNew=podNew;window.podGen=podGen;window.podHome=podHome;window.podAll=pods;
+ window.imgFlow=imgFlow;window.imgRead=imgRead;window.imgSheet=imgSheet;
+ /* إضافة نوعين للقائمة */
+ const patch=setInterval(()=>{
+  const sh=document.getElementById('wbSheet');
+  if(!sh)return;
+  clearInterval(patch);
+  sh.addEventListener('click',e=>{
+   const b=e.target.closest&&e.target.closest('[data-a]');if(!b)return;
+   const a=b.dataset.a;
+   if(a==='pod'){e.preventDefault();e.stopPropagation();sh.classList.remove('on');podNew();}
+   if(a==='cam'||a==='photos'||a==='img'){e.preventDefault();e.stopPropagation();sh.classList.remove('on');imgFlow();}
+  },true);
+ },300);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
 </script>
 
