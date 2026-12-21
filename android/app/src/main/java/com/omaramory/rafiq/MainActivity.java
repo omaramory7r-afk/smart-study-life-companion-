@@ -90,12 +90,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setGeolocationEnabled(true);
 
-        /* 3.5: صوت الحلقة بييجي من خدمة الأصوات العصبية (Edge)، والخدمة بترفض
-           طلبات الويب اللي الـUser-Agent بتاعها أندرويد. نخلي الويب يبان زي Edge
-           على الكمبيوتر عشان الصوت يشتغل. باقي حاجات التطبيق مش بتعتمد على الـUA. */
-        try {
-            s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
-        } catch (Exception ignored) {
+catch (Exception ignored) {
         }
 
         web.addJavascriptInterface(new Bridge(), "RafiqAndroid");
