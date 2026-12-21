@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private volatile int ttsAt = 0;
     private final java.util.Map<String, File> ttsFiles = new java.util.concurrent.ConcurrentHashMap<String, File>();
     private final java.util.Map<String, String> ttsOut = new java.util.concurrent.ConcurrentHashMap<String, String>();
     private final java.util.Map<String, OutputStream> outStreams = new java.util.concurrent.ConcurrentHashMap<String, OutputStream>();
@@ -265,6 +266,14 @@ public class MainActivity extends Activity {
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override
                     public void onStart(String id) {
+                        try {
+                            if (id != null && id.length() > 1 && id.charAt(0) == 'p') {
+                                int k = Integer.parseInt(id.substring(1));
+                                ttsAt = k;
+                                notifyAt(k);
+                            }
+                        } catch (Exception ignored) {
+                        }
                     }
 
                     @Override
@@ -300,6 +309,16 @@ public class MainActivity extends Activity {
                     }
                 });
                 ttsReady = true;
+            }
+        });
+    }
+
+    private void notifyAt(final int k) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript("window.__ttsAt&&window.__ttsAt(" + k + ")", null);
+                }
             }
         });
     }
@@ -644,6 +663,58 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "error";
             }
+        }
+
+        /* بودكاست: طابور كامل مرة واحدة، فالصوت بيكمل والشاشة مقفولة */
+        @JavascriptInterface
+        public String ttsPlay(String partsJson, String lang, float rate, int from) {
+            if (tts == null || !ttsReady) {
+                return "notready";
+            }
+            try {
+                java.util.ArrayList<String> parts = new java.util.ArrayList<String>();
+                if (partsJson != null && partsJson.length() > 0) {
+                    org.json.JSONArray a = new org.json.JSONArray(partsJson);
+                    for (int i = 0; i < a.length(); i++) {
+                        String v = a.optString(i, "");
+                        if (v != null && !v.trim().isEmpty()) {
+                            parts.add(v);
+                        }
+                    }
+                }
+                if (parts.isEmpty()) {
+                    return "empty";
+                }
+                try {
+                    int avail = tts.setLanguage(localeOf(lang));
+                    if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts.setLanguage(Locale.getDefault());
+                    }
+                } catch (Exception ignored) {
+                }
+                tts.setSpeechRate(rate > 0 ? rate : 1.0f);
+                int start = Math.max(0, Math.min(from, parts.size() - 1));
+                boolean first = true;
+                for (int i = start; i < parts.size(); i++) {
+                    String t = parts.get(i);
+                    java.util.HashMap<String, String> prm = new java.util.HashMap<String, String>();
+                    prm.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "p" + i);
+                    int r = tts.speak(t, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, prm, "p" + i);
+                    if (r != TextToSpeech.SUCCESS) {
+                        return first ? "error" : "ok";
+                    }
+                    first = false;
+                }
+                ttsAt = start;
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public int ttsIndex() {
+            return ttsAt;
         }
 
         @JavascriptInterface
