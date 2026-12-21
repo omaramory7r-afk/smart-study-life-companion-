@@ -91,6 +91,11 @@ public class MainActivity extends Activity {
         s.setGeolocationEnabled(true);
 
         web.addJavascriptInterface(new Bridge(), "RafiqAndroid");
+        try {
+            web.addJavascriptInterface(new LlamaBridge(this, web), "LumenLLM");
+        } catch (Throwable t) {
+            android.util.Log.e("LumenLLM", "bridge not attached: " + t);
+        }
 
         web.setWebViewClient(new WebViewClient() {
             @Override
