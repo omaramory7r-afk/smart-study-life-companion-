@@ -693,7 +693,7 @@ async function aiAny(prompt,o,st){
   return await groqJson(prompt);
  }
 }
-window.__aiAny=aiAny;
+window.__aiAny=(p,o,st)=>window.__aiJson(p,Object.assign({task:'big',st:st},o||{}));
 
 /* ---------- 3.11: طبقة المزوّدين — Gemini الأول، وبعده أي مزوّد حطيت مفتاحه، وكل واحد بيكمّل التاني لو وقع ---------- */
 function orKey(){return String(store.get('orKey','')||'').trim()}
@@ -749,14 +749,21 @@ async function modelsFor(pv,force){
  return out;
 }
 /* ترتيب المحاولات: المختار من القائمة، وبعده اللي يشبهه من نفس القائمة، وبعده أسماء احتياطية */
-async function candidates(pv,task,force){
+/* 3.11.2: موديلات بتشوف الصور — بنختار منها بس لما الطلب فيه صورة */
+const VISION_RE=/(llama-4|llama-3\.2-(11b|90b)|-vl|vision|pixtral|gemma-3|gemma-4|internvl|mistral-small-3|qwen2\.5-vl|gpt-4o|gemini)/i;
+async function candidates(pv,task,force,vision){
  const m=await modelsFor(pv,force);
  const pref=((pv==='groq')?GROQ_PREF:OR_PREF)[task==='light'?'light':'big'];
  const out=[];
- const primary=task==='light'?m.light:m.big;
- if(primary)out.push(primary);
- (m.all||[]).forEach(id=>{if(out.indexOf(id)<0&&pref.some(re=>re.test(id)))out.push(id)});
- (MODEL_FALLBACK[pv]||[]).forEach(id=>{if(out.indexOf(id)<0)out.push(id)});
+ const push=id=>{if(id&&out.indexOf(id)<0&&(!vision||VISION_RE.test(id)))out.push(id)};
+ if(vision){
+  /* طلب فيه صورة: لازم موديل بيشوف، فبنختار من القائمة كلها اللي يشوف بس */
+  (m.all||[]).forEach(push);
+ }else{
+  push(task==='light'?m.light:m.big);
+  (m.all||[]).forEach(id=>{if(pref.some(re=>re.test(id)))push(id)});
+  (MODEL_FALLBACK[pv]||[]).forEach(push);
+ }
  return out.slice(0,6);
 }
 function noteModelOk(pv,id,task){
@@ -778,53 +785,63 @@ function grabJsonText(txt){
  if(b<=a)return null;
  try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}
 }
-async function groqJsonT(prompt,task){
+async function groqAsk(prompt,task,mode,imgs){
  const key=groqKey();
  if(!key)throw {code:'nokey2',message:'مفيش مفتاح Groq'};
+ const vision=!!(imgs&&imgs.length);
  const sys=window.LUMEN_PERSONA||'';
  const want=(task==='light')?'light':'big';
  let last=null,force=false;
  for(let round=0;round<2;round++){
-  const list=await candidates('groq',want,force);
+  const list=await candidates('groq',want,force,vision);
+  if(vision&&!list.length)throw {code:'no_vision',message:'Groq: مفيش موديل بيشوف صور في القائمة'};
   for(let i=0;i<list.length;i++){
    const model=list[i];
    let r,raw='';
+   const content=vision?[{type:'text',text:prompt}].concat(imgs.map(im=>({type:'image_url',image_url:{url:im.url}}))):prompt;
+   const payload={model:model,temperature:0.4,messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:content}])};
+   if(mode!=='text')payload.response_format={type:'json_object'};
    try{
-    r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-     body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+    r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});
     raw=await r.text().catch(()=>'');
    }catch(e){last={code:'network',message:'Groq: الشبكة واقفة'};break}
    if(!r.ok){
     last={code:r.status===429?'rate_limited':'groq',status:r.status,message:'Groq ('+model+'): HTTP '+r.status+' '+(raw||'').slice(0,180)};
     noteModelErr('groq',last.message);
-    if(r.status===404||r.status===400)continue;    /* الموديل مش موجود/مش متاح لحسابك — نجرب اللي بعده */
+    if(r.status===404||r.status===400)continue;
     throw last;
    }
    let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
    const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
+   noteModelOk('groq',model,want);
+   if(mode==='text')return {text:txt,model:model};
    const j=grabJsonText(txt);
    if(!j){last={code:'groq_json',message:'Groq رجّع رد مش JSON'};continue}
-   noteModelOk('groq',model,want);
    return j;
   }
-  force=true;   /* الموديلات اللي معانا مش شغالة — نجيب القائمة من المزوّد تاني ونجرب */
+  force=true;
  }
  throw last||{code:'groq',message:'Groq فشل'};
 }
-async function orJson(prompt,task){
+async function groqJsonT(prompt,task){return groqAsk(prompt,task,'json')}
+async function orAsk(prompt,task,mode,imgs){
  const key=orKey();
  if(!key)throw {code:'nokey3',message:'مفيش مفتاح OpenRouter'};
+ const vision=!!(imgs&&imgs.length);
  const sys=window.LUMEN_PERSONA||'';
  const want=(task==='light')?'light':'big';
  let last=null,force=false;
  for(let round=0;round<2;round++){
-  const list=await candidates('openrouter',want,force);
+  const list=await candidates('openrouter',want,force,vision);
+  if(vision&&!list.length)throw {code:'no_vision',message:'OpenRouter: مفيش موديل بيشوف صور في القائمة'};
   for(let i=0;i<list.length;i++){
    const model=list[i];
    let r,raw='';
+   const content=vision?[{type:'text',text:prompt}].concat(imgs.map(im=>({type:'image_url',image_url:{url:im.url}}))):prompt;
+   const payload={model:model,temperature:0.4,messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:content}])};
+   if(mode!=='text')payload.response_format={type:'json_object'};
    try{
-    r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://github.com/omaramory7r-afk/smart-study-life-companion-','X-Title':'Lumen'},
-     body:JSON.stringify({model:model,temperature:0.4,response_format:{type:'json_object'},messages:(sys?[{role:'system',content:sys}]:[]).concat([{role:'user',content:prompt}])})});
+    r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://github.com/omaramory7r-afk/smart-study-life-companion-','X-Title':'Lumen'},body:JSON.stringify(payload)});
     raw=await r.text().catch(()=>'');
    }catch(e){last={code:'network',message:'OpenRouter: الشبكة واقفة'};break}
    if(!r.ok){
@@ -835,15 +852,17 @@ async function orJson(prompt,task){
    }
    let d=null;try{d=JSON.parse(raw)}catch(e){d=null}
    const txt=((((d||{}).choices||[])[0]||{}).message||{}).content||'';
+   noteModelOk('openrouter',model,want);
+   if(mode==='text')return {text:txt,model:model};
    const j=grabJsonText(txt);
    if(!j){last={code:'or_json',message:'OpenRouter رجّع رد مش JSON'};continue}
-   noteModelOk('openrouter',model,want);
    return j;
   }
   force=true;
  }
  throw last||{code:'or',message:'OpenRouter فشل'};
 }
+async function orJson(prompt,task){return orAsk(prompt,task,'json')}
 function withTimeout(pr,ms,tag){
  return new Promise((res,rej)=>{
   const t=setTimeout(()=>rej({code:'timeout',message:tag+' اتأخر أكتر من '+Math.round(ms/1000)+' ثانية'}),ms);
@@ -851,41 +870,54 @@ function withTimeout(pr,ms,tag){
  });
 }
 async function callProvider(p,prompt,o){
+ const ms=(o.timeoutMs&&o.timeoutMs>0)?o.timeoutMs:15000;
  if(p==='gemini'){
   const sm=window.claude&&await claude.use('sample');
   if(!sm)throw {code:'nokey',message:'مفيش مفتاح Gemini'};
   const opts=(typeof aiOpts==='function')?aiOpts(o.effort||'high'):{};
-  /* مهلة محدودة: لو Gemini بيرد 429 أو واقف، منستناش عليه دقيقة — بنكمّل على المزوّد اللي بعده */
-  const pr=sm.json(prompt,{...opts,signal:o.signal,cache:false});
+  const base={...opts,signal:o.signal,cache:false,noRetry:!o.lastResort,timeoutMs:Math.max(8000,ms-1500)};
+  if(o.imgs&&o.imgs.length)base.images=o.imgs;
+  const pr=(o.mode==='text')?sm(prompt,base):sm.json(prompt,base);
   pr.catch(()=>{});
-  return withTimeout(pr,(o.timeoutMs&&o.timeoutMs>0)?o.timeoutMs:15000,'Gemini');
+  const r=await withTimeout(pr,ms,'Gemini');
+  if(o.mode==='text')return {text:(r&&r.text)||'',model:(r&&r.modelApplied)||'gemini'};
+  return r;
  }
- if(p==='groq')return groqJsonT(prompt,o.task);
- return orJson(prompt,o.task);
+ if(p==='groq')return groqAsk(prompt,o.task,o.mode,o.imgs);
+ return orAsk(prompt,o.task,o.mode,o.imgs);
 }
-/* المزوّد الأول اللي بيرد، ولو وقع أو وصل حدّه بيكمّل اللي بعده لوحده */
-async function aiJson(prompt,o){
+/* المزوّد الأول اللي بيرد، ولو وقع لأي سبب بيكمّل اللي بعده لوحده — والبانر بيظهر بس لما كلهم يقعوا */
+async function chain(prompt,o){
  o=o||{};
  const order=aiProviders();
- if(!order.length)throw {code:'unavailable',message:'ضيف مفتاح Gemini من الإعدادات الأول.'};
+ if(!order.length){
+  try{window.__aiShow&&window.__aiShow('key')}catch(e){}
+  throw {code:'unavailable',message:'ضيف مفتاح Gemini من الإعدادات الأول.'};
+ }
  const tried=[];
  let last=null;
  for(let i=0;i<order.length;i++){
   const p=order[i];
   if(i&&o.st)o.st.textContent='المزوّد '+order[i-1]+' وقع — بكمّل بـ'+p+'…';
   try{
-   const r=await callProvider(p,prompt,o);
-   try{store.set('aiLast',{p:p,at:Date.now(),task:o.task||'big'})}catch(e){}
+   const r=await callProvider(p,prompt,Object.assign({},o,{lastResort:i===order.length-1}));
+   try{store.set('aiLast',{p:p,at:Date.now(),task:o.task||'big'});window.__aiClear&&window.__aiClear();store.set('aiFail',null)}catch(e){}
    if(i)try{toast('ردّ '+p+' بعد ما '+order[0]+' وقع')}catch(e){}
    return r;
   }catch(e){
-   last=e;tried.push(p+':'+((e&&e.code)||'err'));
-   if(e&&(e.code==='cancelled'||e.code==='not_granted'))throw e;
+   if(e&&e.code==='cancelled')throw e;
+   tried.push(p+':'+((e&&e.code)||'err'));
+   /* مزوّد مش بيعرف يشوف صور مش «فشل» — بنكمّل لغيره من غير ما نحسبه */
+   if(!(e&&e.code==='no_vision'))last=e;
   }
  }
+ /* كل المزوّدين وقعوا — دلوقتي بس البانر */
+ try{const f=store.get('aiFail',null);window.__aiShow&&window.__aiShow((f&&f.kind)||(last&&last.code)||'key')}catch(e){}
  throw {code:(last&&last.code)||'failed',message:(last&&last.message)||'كل المزوّدين وقعوا',tried:tried};
 }
-window.__aiJson=aiJson;window.__aiProviders=aiProviders;window.__aiLast=()=>store.get('aiLast',null);window.__groqJsonT=groqJsonT;window.__orJson=orJson;
+async function aiJson(prompt,o){return chain(prompt,Object.assign({mode:'json'},o||{}))}
+async function aiText(prompt,o){return chain(prompt,Object.assign({mode:'text'},o||{}))}
+window.__aiJson=aiJson;window.__aiText=aiText;window.__aiProviders=aiProviders;window.__aiLast=()=>store.get('aiLast',null);window.__groqJsonT=groqJsonT;window.__orJson=orJson;
 
 function errMsg(e){
  const c=e&&e.code;
@@ -2820,11 +2852,47 @@ document.querySelectorAll('.stopb').forEach(b=>b.onclick=()=>ctl&&ctl.abort());
 document.querySelectorAll('.cp').forEach(b=>b.onclick=()=>{const t=$('#'+b.dataset.s).dataset.raw||'';navigator.clipboard.writeText(t).then(()=>toast('تم النسخ'),()=>toast('تعذّر النسخ'))});
 document.querySelectorAll('.dl').forEach(b=>b.onclick=()=>dlSave(b.dataset.f,$('#'+b.dataset.s).dataset.raw||''));
 document.querySelectorAll('.dh').forEach(b=>b.onclick=()=>dlSave('project.html','<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:Tahoma,sans-serif;line-height:1.9;max-width:800px;margin:auto;padding:24px;white-space:pre-wrap">'+md($('#'+b.dataset.s).dataset.raw||'')+'</body>'));
+/* 3.11.2: صورة الجهاز -> صورة مصغّرة base64 تتبعت لأي مزوّد */
+function imgToPart(f){
+ return new Promise(ok=>{
+  try{
+   const fr=new FileReader();
+   fr.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+     try{
+      const max=1024,sc=Math.min(1,max/Math.max(img.width||1,img.height||1));
+      const cv=document.createElement('canvas');cv.width=Math.round((img.width||1)*sc);cv.height=Math.round((img.height||1)*sc);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      const url=cv.toDataURL('image/jpeg',0.82);
+      ok({mime:'image/jpeg',data:url.slice(url.indexOf(',')+1),url:url});
+     }catch(e){const u=String(fr.result||'');ok({mime:(f&&f.type)||'image/jpeg',data:u.slice(u.indexOf(',')+1),url:u})}
+    };
+    img.onerror=()=>{const u=String(fr.result||'');ok({mime:(f&&f.type)||'image/jpeg',data:u.slice(u.indexOf(',')+1),url:u})};
+    img.src=String(fr.result||'');
+   };
+   fr.onerror=()=>ok(null);
+   fr.readAsDataURL(f);
+  }catch(e){ok(null)}
+ });
+}
+async function imgsToParts(files){
+ const out=[];
+ for(const f of (files||[])){const p=await imgToPart(f);if(p)out.push(p)}
+ return out;
+}
+window.__imgsToParts=imgsToParts;
 async function collect(files){const imgs=[];let txt='';for(const f of files){if(/^image\//.test(f.type))imgs.push(f);else txt+=`\n[${f.name}]\n`+(/pdf$/i.test(f.name)?(await loadPdf(f)).text:await f.text())}return{imgs,txt}}
 async function run(prompt,box,st,btn,o={}){const b=$(btn);b.disabled=true;st.textContent='يفكر…';box.innerHTML='';box.dataset.raw='';
- try{const s=await getSample();ctl=new AbortController();const L=o.imgs&&o.imgs.length?await s.limits():null;
-  const r=await s(prompt,{...aiOpts(o.effort||'high'),signal:ctl.signal,cache:false,...(L&&L.images?{images:o.imgs}:{}),onText:({text})=>{box.dataset.raw=text;box.innerHTML=md(text);st.textContent='يكتب…'}});
-  if(o.save&&r.text)libSave(o.save,o.title||'',{raw:r.text});box.dataset.raw=r.text;box.innerHTML=md(r.text);st.textContent=(r.modelApplied?'تم — '+r.modelApplied:'تم')+(r.truncated?' (انقطع لطوله)':'')+(o.imgs&&o.imgs.length&&!(L&&L.images)?' — تعذّر إرسال الصور':'')}
+ try{ctl=new AbortController();let r=null;
+  if(o.imgs&&o.imgs.length){
+   /* 3.11.2: الصورة بتروح مع الطلب، ولو المزوّد وقع بنكمّل على اللي بعده */
+   const parts=await imgsToParts(o.imgs);
+   r=await window.__aiText(prompt,{task:'big',st:st,imgs:parts,timeoutMs:60000});
+  }else{
+   r=await window.__aiText(prompt,{task:'big',st:st});
+  }
+  if(o.save&&r.text)libSave(o.save,o.title||'',{raw:r.text});box.dataset.raw=r.text;box.innerHTML=md(r.text);st.textContent=(r.model?'تم — '+r.model:'تم')+(r.truncated?' (انقطع لطوله)':'')}
  catch(e){if(e&&e.text){box.dataset.raw=e.text;box.innerHTML=md(e.text)}st.textContent=e&&e.code==='cancelled'?'تم الإيقاف':serr(e)}
  b.disabled=false}
 /* ---------- المساعد: إجابات من محاضراته بمصادرها، وذاكرة على الجهاز بس ---------- */
@@ -2976,8 +3044,8 @@ function slideView(){const n=deck.slides.length+1,s=pi?deck.slides[pi-1]:null;
  $('#pr_v').innerHTML=s?`<div class="slide" dir="auto"><h3>${esc(s.title||'')}</h3><ul>${(s.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div><div class="mut" dir="auto"><b>ملاحظات المتحدث:</b> ${esc(s.notes||'')}</div>`:`<div class="slide" dir="auto"><h3 style="font-size:26px">${esc(deck.title)}</h3><div>${esc(deck.subtitle)}</div></div>`;$('#pr_c').textContent=`${pi+1} / ${n}`}
 $('#pr_pv').onclick=()=>{if(deck&&pi>0){pi--;slideView()}};$('#pr_nx').onclick=()=>{if(deck&&pi<deck.slides.length){pi++;slideView()}};
 $('#pr_g').onclick=async()=>{const tp=$('#pr_t').value.trim();if(!tp)return toast('اكتب موضوع العرض');$('#pr_g').disabled=true;$('#pr_s').textContent='يصمم العرض…';
- try{const s=await getSample();ctl=new AbortController();
-  const r=await s.json(`أنت خبير عروض تقديمية. صمم عرضًا عن: «${tp}». عدد شرائح المحتوى (دون شريحة العنوان): ${$('#pr_n').value}، والأخيرة خلاصة. الجمهور: ${$('#pr_a').value}. اللغة: ${$('#pr_l').value}. لكل شريحة عنوان قصير و3 إلى 5 نقاط موجزة (أقل من 14 كلمة للنقطة) وملاحظات للمتحدث من جملتين إلى 4.${$('#pr_m').value.trim()?' اعتمد على هذه المادة:\n'+$('#pr_m').value.trim().slice(0,20000)+'\n':''} أعد JSON فقط: {"title":"","subtitle":"","slides":[{"title":"","bullets":[""],"notes":""}]}`,{...aiOpts('medium'),cache:false,signal:ctl.signal});
+ try{ctl=new AbortController();
+  const r=await window.__aiJson(`أنت خبير عروض تقديمية. صمم عرضًا عن: «${tp}». عدد شرائح المحتوى (دون شريحة العنوان): ${$('#pr_n').value}، والأخيرة خلاصة. الجمهور: ${$('#pr_a').value}. اللغة: ${$('#pr_l').value}. لكل شريحة عنوان قصير و3 إلى 5 نقاط موجزة (أقل من 14 كلمة للنقطة) وملاحظات للمتحدث من جملتين إلى 4.${$('#pr_m').value.trim()?' اعتمد على هذه المادة:\n'+$('#pr_m').value.trim().slice(0,20000)+'\n':''} أعد JSON فقط: {"title":"","subtitle":"","slides":[{"title":"","bullets":[""],"notes":""}]}`,{...aiOpts('medium'),cache:false,signal:ctl.signal});
   deck={title:r.title||tp,subtitle:r.subtitle||'',slides:(r.slides||[]).slice(0,25)};pi=0;$('#pr_r').hidden=false;slideView();libSave('deck',deck.title,deck);$('#pr_s').textContent=`تم — ${deck.slides.length+1} شريحة`}
  catch(e){$('#pr_s').textContent=e&&e.code==='cancelled'?'تم الإيقاف':serr(e)}$('#pr_g').disabled=false};
 const loadPptx=()=>window.PptxGenJS?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
@@ -3187,7 +3255,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.11.1', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.11.2', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -3489,10 +3557,10 @@ function applyAll(){restore();const r=document.documentElement;r.lang=lang;r.dir
 const EM={not_granted:'AI access was refused · تم رفض الوصول للذكاء الاصطناعي',sampling_disabled:'AI is not available · الذكاء الاصطناعي غير متاح',capability_disabled:'AI is unavailable in this view · الذكاء الاصطناعي غير متاح هنا',capability_removed:'AI is unavailable in this view · الذكاء الاصطناعي غير متاح هنا',not_declared:'AI is unavailable in this view · الذكاء الاصطناعي غير متاح هنا',rate_limited:'Usage limit or too many requests, try later · تجاوزت الحد، حاول لاحقًا',session_expired:'Session expired, reload the page · انتهت الجلسة، أعد تحميل الصفحة',unavailable:'Add your Gemini key in Settings to translate · أضف مفتاح Gemini من الإعدادات للترجمة'};
 async function fetchTr(){const L=lang,c=store.get('tr_'+L,{}),B=BUILTIN[L]||{},miss=KEYS.filter(k=>!(k in c)&&!(k in B)),st=$('#lgst');
  if(!miss.length){st.textContent='';return{n:1}}
- let s;try{s=await getSample()}catch(e){st.textContent=EM[e&&e.code]||EM.unavailable;return{n:Object.keys(c).length,code:(e&&e.code)||'unavailable'}}
+ if(!aiProviders().length){st.textContent=EM.unavailable;return{n:Object.keys(c).length,code:'unavailable'}}
  let fail=0,code='';
  for(let i=0;i<miss.length;i+=40){if(lang!==L)return{n:1};const b=miss.slice(i,i+40);st.textContent='Translating… '+Math.round(i/miss.length*100)+'% · جارٍ الترجمة';
-  try{const r=await s.json(`Translate these UI strings of a study app from Arabic into ${EN[L]}. Return ONLY a JSON array of exactly ${b.length} strings: the translations in the same order as the input array. Keep the placeholders # (number) and {} (text) exactly as they are and in the same order. Keep emoji and punctuation such as — … · ✓ ✗. Arrows → and ← are written for right-to-left layouts, so mirror them for left-to-right languages. Be concise and natural for buttons and labels. Some strings are short fragments of longer sentences (for example «من» between two numbers means "of"). City and surah names should use their usual spelling in the target language.\n`+JSON.stringify(b),{cache:false});
+  try{const r=await window.__aiJson(`Translate these UI strings of a study app from Arabic into ${EN[L]}. Return ONLY a JSON array of exactly ${b.length} strings: the translations in the same order as the input array. Keep the placeholders # (number) and {} (text) exactly as they are and in the same order. Keep emoji and punctuation such as — … · ✓ ✗. Arrows → and ← are written for right-to-left layouts, so mirror them for left-to-right languages. Be concise and natural for buttons and labels. Some strings are short fragments of longer sentences (for example «من» between two numbers means "of"). City and surah names should use their usual spelling in the target language.\n`+JSON.stringify(b),{cache:false});
    const a=Array.isArray(r)?r:(r&&Array.isArray(r.translations)?r.translations:null);if(!a||a.length!==b.length)throw{code:'bad_shape'};
    b.forEach((k,j)=>{if(typeof a[j]==='string'&&a[j].trim())c[k]=a[j]});store.set('tr_'+L,c);if(lang===L){loadD();applyAll()}}
   catch(e){code=(e&&e.code)||'error';if(EM[code]){st.textContent=EM[code];return{n:Object.keys(c).length,code}}fail++}}
@@ -3591,6 +3659,14 @@ if(lang!=='ar'){loadD();applyAll()}
  async function call(messages,o){
   if(!KEY())throw err('unavailable',NOKEY);
   const body={contents:toContents(messages),generationConfig:{maxOutputTokens:Math.min(32768,Math.max(256,parseInt(o.maxTokens,10)||8192))}};
+  /* 3.11.2: الصور بقت تتبعت فعلًا (inline_data) — قبل كده كانت بتتشال وخلاص */
+  try{
+   const ims=(o.images||[]).filter(x=>x&&x.data);
+   if(ims.length){
+    const last=body.contents[body.contents.length-1];
+    ims.slice(0,4).forEach(im=>last.parts.push({inline_data:{mime_type:im.mime||'image/jpeg',data:im.data}}));
+   }
+  }catch(e){}
   const cands=[];[wanted()].concat(ORDER).forEach(function(m){if(m&&cands.indexOf(m)<0)cands.push(m)});
   let last=null,timeouts=0;
   for(let i=0;i<cands.length;i++){
@@ -3605,6 +3681,8 @@ if(lang!=='ar'){loadD();applyAll()}
      if(e&&e.code==='timeout'){last=e;timeouts++;if(timeouts>=2)throw e;break}
      if(retryable(e)){
       last=e;
+      /* 3.11.2: في طبقة المزوّدين مفيش استنى وجرّب تاني — بنسيب الدور للمزوّد اللي بعده فورًا */
+      if(o.noRetry)break;
       if(tries<2){await pause(tries===0?1500:4000,o.signal);continue}
       break;
      }
@@ -3627,7 +3705,7 @@ if(lang!=='ar'){loadD();applyAll()}
   const b=t.lastIndexOf(t[a]==='{'?'}':']');
   try{return JSON.parse(t.slice(a,b+1))}catch(e){throw err('invalid_json','invalid_json')}
  };
- sample.limits=async()=>({images:false});
+ sample.limits=async()=>({images:true});
  const downloads={save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:'text/plain;charset=utf-8'});
   const NAT=window.RafiqAndroid;
@@ -6025,7 +6103,7 @@ self.onmessage = function(ev){
         'اكتب السؤال والجواب بنفس لغة النص (عربي لو النص عربي).\n'+
         'كل سؤال يكون محدد وقصير، وكل جواب من النص نفسه في سطر أو اتنين. ممنوع تألّف معلومات مش في النص.\n'+
         'رجّع JSON بس بالشكل ده: {"cards":[{"q":"السؤال","a":"الجواب"}]}\n\nالنص:\n'+txt;
-      const out=await window.Gemini.sample.json([{role:'user',content:prompt}],{maxTokens:4096});
+      const out=await window.__aiJson(prompt,{task:'big',maxTokens:4096});
       const arr=(out&&out.cards)||[];
       gen=arr.map(x=>({q:String(x.q||x.front||x.question||'').trim(),a:String(x.a||x.back||x.answer||'').trim()})).filter(x=>x.q&&x.a);
       if(!gen.length)throw Object.assign(new Error('empty'),{code:'empty'});
@@ -6645,7 +6723,7 @@ async function wbGenCourse(doc,st){
   if(!pack.length)continue;
   if(st)st.textContent='بجهّز الدرس: جزء '+nAr(g+1)+' من '+nAr(groups)+' (صفحة '+nAr(pack[0].i)+'–'+nAr(pack[pack.length-1].i)+') · '+nAr(steps.length)+' خطوة';
   let raw=null;
-  try{raw=await aiAny(wbGroupPrompt(doc.name,pack,window.__wbLang||'ar',perPage),{timeoutMs:60000},st)}
+  try{raw=await window.__aiJson(wbGroupPrompt(doc.name,pack,window.__wbLang||'ar',perPage),{task:'big',timeoutMs:60000,st:st})}
   catch(e){fails++;if(!steps.length&&fails>=2)throw e;continue}
   const from=steps.length;
   ((raw&&raw.steps)||[]).forEach(x=>{
@@ -7100,7 +7178,7 @@ async function podGenCourse(doc,from,to,stEl,lang){
   if(!pack.length)continue;
   if(stEl)stEl.textContent='بكتب الحلقة: جزء '+nAr(g+1)+' من '+nAr(groups)+' (صفحة '+nAr(pack[0].i)+'–'+nAr(pack[pack.length-1].i)+')';
   let raw=null;
-  try{raw=await aiAny(podGroupPrompt(doc.name,pack,lang,perPage),{timeoutMs:60000},stEl)}
+  try{raw=await window.__aiJson(podGroupPrompt(doc.name,pack,lang,perPage),{task:'big',timeoutMs:60000,st:stEl})}
   catch(e){fails++;if(!parts.length&&fails>=2)throw e;continue}
   const fromIdx=parts.length;
   ((raw&&raw.paragraphs)||[]).forEach(o=>{
@@ -7535,12 +7613,15 @@ window.fetch=async function(u,o){
  }
  let r;
  try{r=await of(u,o)}
- catch(e){if(isAI)aiShow('net');throw e}
+ catch(e){if(isAI){try{store.set('aiFail',{kind:'net',at:Date.now()})}catch(x){}}throw e}
  if(isAI){
   if(r.ok){
-   aiClear();
+   try{aiClear()}catch(e){}
   }
-  else{let d=null;try{d=await r.clone().json()}catch(e){};aiShow(kindOf(r.status,d))}
+  else{let d=null;try{d=await r.clone().json()}catch(e){}
+   /* 3.11.2: البانر مبيظهرش على فشل مزوّد واحد — بيتسجل بس، والطبقة بتعرضه
+      لما كل المزوّدين يقعوا، وبتشيله أول ما حد ينجح */
+   try{store.set('aiFail',{kind:kindOf(r.status,d),status:r.status,at:Date.now()})}catch(e){}}
  }
  return r;
 };
