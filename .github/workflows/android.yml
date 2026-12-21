@@ -92,8 +92,19 @@ jobs:
           if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
             echo "signing secrets are missing"; exit 1
           fi
-          gradle -p android assembleRelease assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
-          exit ${PIPESTATUS[0]}
+          set +e
+          gradle -p android assembleRelease assembleDebug --no-daemon > build.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "================ FIRST ERRORS ================"
+            grep -n -i -m 3 -A10 'what went wrong' build.log | head -60
+            grep -n -i -m 6 'error:' build.log | head -30
+            grep -n -i -m 4 'Caused by' build.log | head -20
+            echo "================ LAST LINES ================"
+            tail -30 build.log
+            exit $rc
+          fi
+          tail -5 build.log
 
 
       - name: Show the build error in plain text
