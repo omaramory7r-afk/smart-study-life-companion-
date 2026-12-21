@@ -2697,7 +2697,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.4', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.5', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -6436,7 +6436,8 @@ async function podGen(doc,pageIdx,stEl){
  if(txt.length<120)throw {code:'short',message:'الصفحة دي نصها قليل ('+nAr(txt.length)+' حرف) — يمكن صورة ممسوحة. جرّب صفحة تانية.'};
  if(stEl)stEl.textContent='بكتب الحلقة من صفحة '+nAr(i+1)+'…';
  const raw=await ai(podPrompt(doc.name,(doc.pages&&doc.pages.length)?i+1:0,cutAt(txt,6000)),{timeoutMs:45000});
- const parts=(raw&&Array.isArray(raw.parts)?raw.parts:[]).map(x=>String(x||'').trim()).filter(x=>x.length>40);
+ let parts=(raw&&Array.isArray(raw.parts)?raw.parts:[]).map(x=>String(x||'').trim()).filter(x=>x.length>40);
+ try{if(window.__podCleanParts)parts=window.__podCleanParts(parts)}catch(e){}
  if(!parts.length)throw {code:'empty',message:'الرد جه فاضي، جرّب تاني.'};
  if(raw.q&&!gHas(txt,String(raw.q)))throw {code:'ungrounded',message:'الحلقة ما ارتبطتش بنص الصفحة، جرّب تاني.'};
  const pod={id:'pod'+Date.now(),at:Date.now(),title:String(raw.title||'حلقة').slice(0,80),parts:parts.slice(0,12),src:{doc:doc.name,page:(doc.pages&&doc.pages.length)?i+1:0}};
@@ -6474,11 +6475,13 @@ function podRender(){
  const sc=document.getElementById('podSc');if(sc&&document.activeElement!==sc)sc.value=String(Math.round((i/Math.max(1,p.parts.length-1))*1000));
  document.getElementById('podPp').textContent=PD.playing?'⏸':'▶';
 }
-function podStopSpeech(){shutUp()}
+function podStopSpeech(){try{if(window.__podAudio)window.__podAudio.stop()}catch(e){}shutUp()}
 function podPlayFrom(i){
  if(!PD)return;
  PD.i=Math.max(0,Math.min(PD.pod.parts.length-1,i));
  PD.playing=true;podRender();
+ /* 3.5: الصوت البشري المسجّل الأول — صوت الجهاز آخر حل */
+ try{if(window.__podAudio&&window.__podAudio.play(PD,PD.i))return}catch(e){}
  const N=nativeTts();
  if(N){
   try{
@@ -6489,6 +6492,7 @@ function podPlayFrom(i){
  }
  podSpeakNative(PD.i);
 }
+window.__podPlayFrom=podPlayFrom;window.__podRender=podRender;
 function podSpeakNative(i){
  if(!PD)return;
  PD.i=i;podRender();
@@ -6540,10 +6544,12 @@ function podOpen(pod){
  PD={pod:pod,i:0,playing:true,rate:1};
  podEl().classList.add('on');
  podRender();
+ try{if(window.__podAudio)window.__podAudio.prepare(pod)}catch(e){}
  podPlayFrom(0);
 }
 function podClose(){
  if(PD){PD.playing=false}
+ try{if(window.__podAudio)window.__podAudio.stop()}catch(e){}
  shutUp();PD=null;
  const el=document.getElementById('podPlay');if(el)el.classList.remove('on');
 }
@@ -6642,6 +6648,44 @@ function podHome(){
  const b=document.getElementById('podNew');if(b)b.onclick=()=>podNew();
  host.querySelectorAll('[data-pod]').forEach(x=>x.onclick=()=>{const p=pods().find(y=>y.id===x.dataset.pod);if(p)podOpen(p)});
 }
+/* تعديل الطلب والرد من نفس المكان اللي كل التطبيق بيستخدمه */
+function installAiTune(){
+ try{
+  const cu=window.claude&&window.claude.use;
+  if(!cu||cu.__tuned)return;
+  const tuned=async function(n){
+   const s=await cu.call(window.claude,n);
+   if(n!=='sample'||!s||s.__wrapped)return s;
+   const tighten=(inp)=>{
+    const t=typeof inp==='string'?inp:(Array.isArray(inp)&&inp[0]&&typeof inp[0].content==='string'?inp[0].content:'');
+    if(!t)return inp;
+    const isPod=t.indexOf('بودكاست')>=0,isWb=t.indexOf('درس سبورة')>=0;
+    if(!isPod&&!isWb)return inp;
+    const k=t.indexOf('نص الصفحة:');
+    const tail=k>=0?t.slice(k+11):'';
+    const head=isPod?POD_TIGHT:WB_TIGHT;
+    const nt=head+cutAt(tail.replace(/\s+/g,' ').trim(),isPod?5000:3200);
+    if(typeof inp==='string')return nt;
+    const cp=inp.slice();cp[0]=Object.assign({},cp[0],{content:nt});return cp;
+   };
+   const w=async function(inp,o){return s(tighten(inp),o)};
+   w.json=async function(inp,o){
+    const r=await s.json(tighten(inp),o);
+    try{
+     if(r&&Array.isArray(r.parts)&&r.parts.length&&typeof r.parts[0]==='string'){
+      const before=r.parts.length;r.parts=dedupeParts(r.parts);
+      if(r.parts.length<before)r.deduped=before-r.parts.length;
+     }
+    }catch(e){}
+    return r;
+   };
+   w.limits=s.limits;w.__wrapped=true;
+   return w;
+  };
+  tuned.__tuned=true;
+  window.claude.use=tuned;
+ }catch(e){}
+}
 function boot(){
  const mind=document.getElementById('mind');
  if(mind){
@@ -6667,6 +6711,403 @@ function boot(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
+</script>
+
+<script>
+/* ===== 3.5: بودكاست أنضف + أخطاء مفتاح واضحة + دروس سبورة أسرع ===== */
+(function(){
+const css=`
+#aiBanner{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:98;display:none;align-items:center;gap:10px;background:#3A1416;color:#FFE7E7;border:1px solid #7A2A2E;border-radius:14px;padding:10px 12px;font-size:13px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+#aiBanner.on{display:flex}
+#aiBanner span{flex:1;line-height:1.7}
+#aiBanner button{background:#FFE7E7;color:#3A1416;border:0;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700}
+#aiBanner .x{background:transparent;color:#FFE7E7;font-size:16px;padding:2px 6px}
+`;
+const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
+
+/* ---------- 1) رسائل مفتاح Gemini واضحة في كل مكان ---------- */
+const MSG={
+ key:'مفتاح Gemini غير صحيح أو منتهي — افتح الإعدادات والصق مفتاح جديد.',
+ rate:'تعدّيت حد الاستخدام على مفتاح Gemini — استنى دقيقة وجرّب تاني، أو استخدم موديل أسرع من الإعدادات.',
+ quota:'مفتاح Gemini خلص رصيده أو الحصة اليومية — جرّب مفتاح تاني أو بكرة.',
+ busy:'جوجل مشغول دلوقتي — جرّب تاني بعد شوية.',
+ net:'مفيش اتصال بالإنترنت — التوليد محتاج نت.'
+};
+function banner(){
+ let el=document.getElementById('aiBanner');
+ if(el)return el;
+ el=document.createElement('div');el.id='aiBanner';
+ el.innerHTML='<span id="aiMsg"></span><button id="aiGo">الإعدادات</button><button class="x" id="aiX">✕</button>';
+ document.body.appendChild(el);
+ el.querySelector('#aiGo').onclick=()=>{
+  try{go('sett')}catch(e){}
+  setTimeout(()=>{const k=document.getElementById('apiK');if(k){k.focus();k.scrollIntoView({block:'center'})}},350);
+  el.classList.remove('on');
+ };
+ el.querySelector('#aiX').onclick=()=>el.classList.remove('on');
+ return el;
+}
+function aiShow(kind){
+ const m=MSG[kind]||MSG.key;
+ const el=banner();el.querySelector('#aiMsg').textContent=m;el.classList.add('on');
+ try{store.set('aiErr',{kind:kind,at:Date.now()})}catch(e){}
+}
+function aiClear(){
+ const el=document.getElementById('aiBanner');if(el)el.classList.remove('on');
+ try{store.set('aiErr',null)}catch(e){}
+}
+function kindOf(status,d){
+ const msg=String((d&&d.error&&d.error.message)||'');
+ if(status===429)return 'rate';
+ if(/quota|billing|exceeded your current quota/i.test(msg))return 'quota';
+ if(status===400&&/api[ _-]?key/i.test(msg))return 'key';
+ if(status===401||status===403)return 'key';
+ if(status>=500)return 'busy';
+ return 'key';
+}
+const of=window.fetch.bind(window);
+function promptText(body){
+ try{const p=(((body.contents||[])[0]||{}).parts)||[];const tp=p.find(x=>x&&typeof x.text==='string');return tp?tp.text:''}catch(e){return ''}
+}
+function aiKind(t){
+ const x=String(t||'');
+ if(x.indexOf('بودكاست')>=0)return 'pod';
+ if(x.indexOf('درس سبورة')>=0)return 'wb';
+ return '';
+}
+window.fetch=async function(u,o){
+ const url=String(u&&u.url?u.url:u);
+ const isAI=url.indexOf('generativelanguage.googleapis.com')>=0;
+ let kind='';
+ if(isAI&&o&&typeof o.body==='string'){
+  let b=null;try{b=JSON.parse(o.body)}catch(e){b=null}
+  if(b){
+   kind=aiKind(promptText(b));
+   if(kind){try{const t=tuneBody(kind,b);o=Object.assign({},o,{body:JSON.stringify(t.body)})}catch(e){}}
+  }
+ }
+ let r;
+ try{r=await of(u,o)}
+ catch(e){if(isAI)aiShow('net');throw e}
+ if(isAI){
+  if(r.ok){
+   aiClear();
+  }
+  else{let d=null;try{d=await r.clone().json()}catch(e){};aiShow(kindOf(r.status,d))}
+ }
+ return r;
+};
+/* لو فيه خطأ قديم متسجل، اظهره أول ما التطبيق يفتح */
+window.__aiErrKind=()=>{const e=store.get('aiErr',null);return e&&e.kind?e.kind:null};
+window.__aiShow=aiShow;window.__aiClear=aiClear;
+
+/* ---------- 2) بودكاست أنضف + 3) سبورة أسرع: تعديل الطلب والرد من مكان واحد ---------- */
+const FRAME=[/وده\s+اللي\s+بن(?:شرحه|عمله)(?:\s+بالتفصيل)?(?:\s+في\s+الحلقة)?/g,/بالتفصيل\s+في\s+الحلقة/g,/وهذا\s+ما\s+سنشرحه(?:\s+بالتفصيل)?/g,/هنتكلم\s+عنها\s+بالتفصيل/g,/كما\s+ذكرنا\s+سابقا/g,/في\s+الحلقة/g];
+function cleanPart(t){
+ let s=String(t||'').replace(/\s+/g,' ').trim();
+ FRAME.forEach(r=>{s=s.replace(r,'')});
+ s=s.replace(/\s+([.،؛])/g,'$1').replace(/([.،؛])(?:\s*[.،؛])+/g,'$1').replace(/^[،.\s]+/,'').replace(/\s{2,}/g,' ').trim();
+ return s;
+}
+function sig(t){return String(t||'').replace(/[^\u0621-\u064Aa-zA-Z0-9 ]/g,'').split(/\s+/).filter(Boolean).slice(0,7).join(' ').toLowerCase()}
+function dedupeParts(list){
+ const out=[],seen={};
+ list.forEach(x=>{
+  const c=cleanPart(x);
+  if(c.split(/\s+/).filter(Boolean).length<8)return;
+  const k=sig(c);
+  if(!k||seen[k])return;
+  seen[k]=1;out.push(c);
+ });
+ return out;
+}
+const POD_TIGHT='أنت بتعمل حلقة بودكاست قصيرة بالعربي من صفحة محاضرة. من نص الصفحة دي فقط اكتب من ٥ إلى ٨ فقرات، كل فقرة نقطة واحدة مختلفة عن غيرها (٢٥ إلى ٤٥ كلمة).\n'
+ +'قواعد صارمة: ممنوع تكرار أي جملة أو تمهيد في أكتر من فقرة. ممنوع جمل زي «وده اللي بنشرحه بالتفصيل» أو «في الحلقة» أو «هنتكلم عنها». ممنوع فقرة مقدمة عامة. كل فقرة تبدأ بمعلومة من النص مباشرة. ممنوع أي معلومة من خارج النص.\n'
+ +'وحط في q جملة منقولة حرفيًا من نص الصفحة (٦ كلمات فأكثر).\n'
+ +'أعد JSON فقط: {"title":"عنوان الحلقة","parts":["فقرة","فقرة"],"q":"الجملة المنقولة"}\n\nنص الصفحة:\n';
+const WB_TIGHT='أنت معلم بيشرح على سبورة. من نص الصفحة دي فقط اكتب درس سبورة من ٣ خطوات بس، كل خطوة: h عنوان قصير، l سطر أو سطرين كبيرين (كل سطر أقل من ٦٠ حرفًا)، n شرح منطوق ٢٠ إلى ٣٠ كلمة، q جملة منقولة حرفيًا من النص.\n'
+ +'ممنوع أي معلومة من خارج النص، وممنوع ذكر رقم الصفحة أو اسم الملف.\n'
+ +'أعد JSON فقط: {"title":"عنوان الدرس","steps":[{"h":"","l":[""],"n":"","q":""}]}\n\nنص الصفحة:\n';
+window.__podCleanParts=dedupeParts;
+function tuneBody(kind,body){
+ try{
+  const parts=((((body.contents||[])[0]||{}).parts)||[]);
+  const tp=parts.find(x=>x&&typeof x.text==='string');
+  if(!tp)return {body:body,kind:''};
+  const p=tp.text;
+  if(kind==='pod'){
+   const k=p.indexOf('نص الصفحة:');
+   const txt=k>=0?p.slice(k+11):p;
+   tp.text=POD_TIGHT+cutAt(txt.replace(/\s+/g,' ').trim(),5000);
+   body.generationConfig=Object.assign({},body.generationConfig,{maxOutputTokens:1600});
+   return {body:body,kind:'pod'};
+  }
+  if(kind==='wb'){
+   const k=p.indexOf('نص الصفحة:');
+   const txt=k>=0?p.slice(k+11):p;
+   tp.text=WB_TIGHT+cutAt(txt.replace(/\s+/g,' ').trim(),3200);
+   body.generationConfig=Object.assign({},body.generationConfig,{maxOutputTokens:1200});
+   return {body:body,kind:'wb'};
+  }
+ }catch(e){}
+ return {body:body,kind:''};
+}
+function tuneReply(kind,txt){
+ if(kind!=='pod')return txt;
+ try{
+  const a=txt.search(/[\[{]/),b=txt.lastIndexOf(txt[a]==='{'?'}':']');
+  if(a<0||b<=a)return txt;
+  const o=JSON.parse(txt.slice(a,b+1));
+  if(!o||!Array.isArray(o.parts))return txt;
+  const before=o.parts.length;
+  o.parts=dedupeParts(o.parts);
+  if(o.parts.length<before)o.deduped=before-o.parts.length;
+  return JSON.stringify(o);
+ }catch(e){return txt}
+}
+function boot(){
+ const k=window.__aiErrKind&&window.__aiErrKind();
+ if(k)setTimeout(()=>window.__aiShow&&window.__aiShow(k),800);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+})();
+</script>
+
+<script>
+/* ===== 3.5: صوت بشري للحلقة — Gemini TTS الأول، وبعده أصوات Edge العصبية المصرية ===== */
+(function(){
+const EDGE_TOKEN='6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+const EDGE_VER='2-143.0.3650.75';
+const EDGE_VOICE='ar-EG-SalmaNeural';
+const COPY='Copyright (C) Microsoft Corporation. All rights reserved.';
+const S1={w:0xEF0569FB,s:0x76F50F34,p:0xC3EFEA97},S2={w:0xC31713DB,s:0x1881CE3C,p:0x35BD1EC9};
+const M1=[0xCF98B111,0x87085B9F,0x12CEB96D,0x257E1D83],M2=[0xA27416F5,0xD38396FF,0x7C932B89,0xBFA49F69];
+
+/* ---------- رمز الأمان اللي الخدمة بتطلبه (Sec-MS-GEC v2) ---------- */
+function sw(v){return ((v<<16)|(v>>>16))>>>0}
+function hexU(u){let s='';for(let i=0;i<u.length;i++)s+=('0'+u[i].toString(16)).slice(-2);return s.toUpperCase()}
+function cs64(msg,dig){
+ const dv=new DataView(dig.buffer,dig.byteOffset,dig.byteLength);
+ const k1=(dv.getUint32(0,true)|1)>>>0,k2=(dv.getUint32(4,true)|1)>>>0;
+ const pad=new Uint8Array(Math.ceil(msg.length/8)*8);pad.set(msg);
+ const w=new DataView(pad.buffer);
+ let ss=0,ls=0,mix=0,ms=0;
+ for(let o=0;o<pad.length;o+=8){
+  const a=w.getUint32(o,true),b=w.getUint32(o+4,true);
+  const fa0=(Math.imul(a,k1)+Math.imul(sw(a),S1.w))>>>0,fa1=Math.imul(sw(fa0),S1.s)>>>0,fa=(Math.imul(sw(fa1),S1.p)+fa1)>>>0;
+  const fb0=(Math.imul(b,k2)+Math.imul(sw(b),S2.w))>>>0,fb1=Math.imul(sw(fb0),S2.s)>>>0,fb=(Math.imul(sw(fb1),S2.p)+fb1)>>>0;
+  ls=fb;ss=(ss+fa+fb)>>>0;
+  mix=Math.imul(mix+a,k1)>>>0;for(let i=0;i<M1.length;i++)mix=Math.imul(sw(mix),M1[i])>>>0;ms=(ms+mix)>>>0;
+  mix=Math.imul(mix+b,k2)>>>0;for(let i=0;i<M2.length;i++)mix=Math.imul(sw(mix),M2[i])>>>0;ms=(ms+mix)>>>0;
+ }
+ const out=new Uint8Array(8),ov=new DataView(out.buffer);
+ ov.setUint32(0,(ls^mix)>>>0,true);ov.setUint32(4,(ss^ms)>>>0,true);
+ return out;
+}
+async function gec(){
+ const t=Math.floor(Date.now()/1000)+11644473600;
+ const ticks=Math.floor(t/300)*300*10000000;
+ const msg=new TextEncoder().encode(COPY+String(ticks)+EDGE_TOKEN);
+ const dig=new Uint8Array(await crypto.subtle.digest('SHA-256',msg));
+ return hexU(cs64(msg,dig))+'-'+hexU(dig);
+}
+function rid(){try{return crypto.randomUUID().replace(/-/g,'')}catch(e){let s='';for(let i=0;i<32;i++)s+=((Math.random()*16)|0).toString(16);return s}}
+
+/* ---------- صوت Edge العصبي (مصري) ---------- */
+async function edgeSay(text,voice){
+ const g=await gec(),cid=rid();
+ const url='wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken='+EDGE_TOKEN
+  +'&Sec-MS-GEC='+g+'&Sec-MS-GEC-Version='+EDGE_VER+'&ConnectionId='+cid;
+ return await new Promise((ok,no)=>{
+  let ws;
+  try{ws=new WebSocket(url)}catch(e){return no(e)}
+  const chunks=[];let fin=false;
+  const tm=setTimeout(()=>{if(!fin){fin=true;try{ws.close()}catch(e){};no(new Error('timeout'))}},45000);
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>{
+   const ts=new Date().toUTCString();
+   ws.send('X-Timestamp:'+ts+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
+    +JSON.stringify({context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'false',wordBoundaryEnabled:'true'},outputFormat:'audio-24khz-48kbitrate-mono-mp3'}}}}));
+   const esc=String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+   const ssml="<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='"+(voice||EDGE_VOICE)+"'><prosody rate='+0%' pitch='+0Hz'>"+esc+'</prosody></voice></speak>';
+   ws.send('X-RequestId:'+cid+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+ts+'Z\r\nPath:ssml\r\n\r\n'+ssml);
+  };
+  ws.onmessage=(ev)=>{
+   if(typeof ev.data==='string'){
+    if(ev.data.indexOf('Path:turn.end')>=0){if(fin)return;fin=true;clearTimeout(tm);try{ws.close()}catch(e){}
+     if(!chunks.length)return no(new Error('empty'));ok(new Blob(chunks,{type:'audio/mpeg'}))}
+    return;
+   }
+   const buf=new Uint8Array(ev.data);
+   const hl=(buf[0]<<8)|buf[1];
+   const hdr=new TextDecoder().decode(buf.subarray(2,2+hl));
+   if(hdr.indexOf('Path:audio')>=0)chunks.push(buf.subarray(2+hl));
+  };
+  ws.onerror=()=>{if(!fin){fin=true;clearTimeout(tm);no(new Error('ws'))}};
+  ws.onclose=()=>{if(!fin){fin=true;clearTimeout(tm);no(new Error('closed'))}};
+ });
+}
+
+/* ---------- صوت Gemini (لو المفتاح بيسمح) ---------- */
+function wavFromPcm(pcm,rate){
+ const buf=new ArrayBuffer(44+pcm.length),v=new DataView(buf);
+ const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ ws(0,'RIFF');v.setUint32(4,36+pcm.length,true);ws(8,'WAVE');ws(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ ws(36,'data');v.setUint32(40,pcm.length,true);
+ new Uint8Array(buf,44).set(pcm);
+ return buf;
+}
+async function gemSay(text){
+ const key=String(store.get('apiK','')||'').trim();
+ if(!key)throw new Error('nokey');
+ const body={contents:[{role:'user',parts:[{text:'اقرا النص ده بصوت طبيعي بالعربي المصري، من غير أي كلام زيادة ومن غير تعليق:\n'+text}]}],
+  generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}}},
+  model:'gemini-2.5-flash-preview-tts'};
+ const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key='+encodeURIComponent(key);
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok)throw new Error('http'+r.status);
+ const d=await r.json().catch(()=>null);
+ const parts=(((d&&d.candidates||[])[0]||{}).content||{}).parts||[];
+ let inl=null;
+ parts.forEach(x=>{if(!inl&&x&&x.inlineData&&x.inlineData.data)inl=x.inlineData});
+ if(!inl)throw new Error('noaudio');
+ const bin=atob(inl.data),u=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ const m=/rate=(\d+)/.exec(String(inl.mimeType||''));
+ return new Blob([wavFromPcm(u,+(m?m[1]:24000))],{type:'audio/wav'});
+}
+
+/* ---------- تخزين الملفات على الجهاز ---------- */
+let dbp=null;
+function db(){
+ if(dbp)return dbp;
+ dbp=new Promise((ok,no)=>{
+  let q;try{q=indexedDB.open('lumenAudio',1)}catch(e){return no(e)}
+  q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('files'))d.createObjectStore('files',{keyPath:'k'})};
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+ });
+ return dbp;
+}
+async function cacheGet(k){
+ try{const d=await db();return await new Promise((ok,no)=>{const t=d.transaction('files','readonly');const r=t.objectStore('files').get(k);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>no(r.error)})}catch(e){return null}
+}
+async function cachePut(k,blob,src){
+ try{const d=await db();return await new Promise((ok,no)=>{const t=d.transaction('files','readwrite');t.objectStore('files').put({k:k,blob:blob,src:src,at:Date.now()});t.oncomplete=()=>ok(1);t.onerror=()=>no(t.error)})}catch(e){return 0}
+}
+
+/* ---------- المحرك ---------- */
+const st={podId:null,blobs:{},pending:{},dead:false,src:'',done:false};
+let au=null,playing=false;
+function nParts(pd){return (pd&&pd.pod&&pd.pod.parts)?pd.pod.parts.length:0}
+function voiceLine(on,txt){
+ let el=document.getElementById('podVoice');
+ if(!el){
+  const host=document.getElementById('podPlay');
+  if(!host)return null;
+  el=document.createElement('div');el.id='podVoice';
+  el.style.cssText='padding:6px 12px 10px;font-size:12px;opacity:.8';
+  host.appendChild(el);
+ }
+ el.textContent=txt||'';
+ el.style.display=on?'block':'none';
+ return el;
+}
+function srcName(){return st.src==='gemini'?'Gemini':'Microsoft neural · مصري'}
+async function prepare(pod){
+ if(!pod||!pod.parts||!pod.parts.length)return;
+ if(st.podId===pod.id&&!st.dead)return;
+ st.podId=pod.id;st.blobs={};st.pending={};st.dead=false;st.src='';st.done=false;
+ const n=pod.parts.length;
+ for(let j=0;j<n;j++)st.pending[j]=1;
+ let gemTry=true;
+ voiceLine(true,'بجهّز الصوت البشري… ٠/'+nAr(n));
+ for(let i=0;i<n;i++){
+  if(st.podId!==pod.id)return;
+  const k=pod.id+'|'+i;
+  const c=await cacheGet(k);
+  if(c&&c.blob){st.blobs[i]=c.blob;delete st.pending[i];if(!st.src)st.src=c.src||'';voiceLine(true,'بجهّز الصوت البشري… '+nAr(i+1)+'/'+nAr(n));continue}
+  let blob=null,src='';
+  if(gemTry){
+   try{blob=await gemSay(pod.parts[i]);src='gemini'}
+   catch(e){gemTry=false}
+  }
+  if(!blob){
+   try{blob=await edgeSay(pod.parts[i],EDGE_VOICE);src='edge'}
+   catch(e){blob=null}
+  }
+  delete st.pending[i];
+  if(!blob){
+   if(i===0){st.dead=true;st.done=true;voiceLine(false);
+    try{toast('الصوت البشري مش متاح دلوقتي — هشغّل صوت الجهاز')}catch(e){}
+    return}
+   continue;
+  }
+  st.blobs[i]=blob;st.src=src;
+  await cachePut(k,blob,src);
+  voiceLine(true,'بجهّز الصوت البشري… '+nAr(i+1)+'/'+nAr(n));
+ }
+ st.done=true;
+ if(!st.dead)voiceLine(false);
+}
+function keep(on){try{if(window.RafiqAndroid&&window.RafiqAndroid.audioKeep)window.RafiqAndroid.audioKeep(!!on)}catch(e){}}
+function stopAudio(){try{if(au){au.pause()}}catch(e){}playing=false;keep(false)}
+function play(PDd,i){
+ if(!PDd||!PDd.pod)return false;
+ if(st.dead)return false;
+ if(st.podId!==PDd.pod.id)return false;
+ if(!st.blobs[i]){
+  if(st.pending[i]){
+   let tries=0;
+   const wait=()=>{
+    if(!PDd.playing||PDd.i!==i)return;
+    if(st.blobs[i])return play(PDd,i);
+    if(tries++<80)setTimeout(wait,250);
+   };
+   setTimeout(wait,250);
+   return true;
+  }
+  return false;
+ }
+ try{
+  if(!au){
+   au=new Audio();
+   au.preload='auto';
+   au.onended=()=>{
+    playing=false;
+    if(!PDd||!PDd.playing)return;
+    const n=nParts(PDd);
+    if(PDd.i<n-1)window.__podPlayFrom(PDd.i+1);
+    else{PDd.playing=false;keep(false);window.__podRender()}
+   };
+  }
+  try{au.pause()}catch(e){}
+  au.src=URL.createObjectURL(st.blobs[i]);
+  au.playbackRate=PDd.rate||1;
+  playing=true;
+  keep(true);
+  const pr=au.play();
+  if(pr&&pr.catch)pr.catch(()=>{playing=false});
+  voiceLine(false);
+  return true;
+ }catch(e){playing=false;return false}
+}
+window.__podAudio={
+ prepare:prepare,
+ play:play,
+ stop:stopAudio,
+ get src(){return st.src},
+ get dead(){return st.dead},
+ get playing(){return playing},
+ /* للاختبار والتشخيص */
+ stats:()=>({podId:st.podId,have:Object.keys(st.blobs).length,pending:Object.keys(st.pending).length,dead:st.dead,src:st.src,done:st.done}),
+ blobAt:(i)=>st.blobs[i]||null,
+ pos:()=>({t:au?au.currentTime:0,d:au?au.duration:0,rate:au?au.playbackRate:1}),
+ synthOne:(t)=>edgeSay(t,EDGE_VOICE)
+};
+})();
+
 </script>
 
 </body>
