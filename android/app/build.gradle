@@ -13,8 +13,8 @@ android {
         applicationId "com.omaramory.rafiq"
         minSdk 23
         targetSdk 34
-        versionCode 68
-        versionName "3.11.2"
+        versionCode 69
+        versionName "3.12.0"
 
     }
 
