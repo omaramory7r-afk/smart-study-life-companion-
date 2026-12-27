@@ -895,6 +895,7 @@ async function chain(prompt,o){
   throw {code:'unavailable',message:'ضيف مفتاح Gemini من الإعدادات الأول.'};
  }
  const tried=[];
+ const noVision=[];
  let last=null;
  for(let i=0;i<order.length;i++){
   const p=order[i];
@@ -908,12 +909,14 @@ async function chain(prompt,o){
    if(e&&e.code==='cancelled')throw e;
    tried.push(p+':'+((e&&e.code)||'err'));
    /* مزوّد مش بيعرف يشوف صور مش «فشل» — بنكمّل لغيره من غير ما نحسبه */
-   if(!(e&&e.code==='no_vision'))last=e;
+   if(!(e&&e.code==='no_vision'))last=e;else noVision.push(p);
   }
  }
  /* كل المزوّدين وقعوا — دلوقتي بس البانر */
  try{const f=store.get('aiFail',null);window.__aiShow&&window.__aiShow((f&&f.kind)||(last&&last.code)||'key')}catch(e){}
- throw {code:(last&&last.code)||'failed',message:(last&&last.message)||'كل المزوّدين وقعوا',tried:tried};
+ const base=(last&&last.message)||'كل المزوّدين وقعوا';
+ const why=(o.imgs&&o.imgs.length&&noVision.length)?(base+' — و'+noVision.join(' و')+' مالهمش موديل بيقرا صور.'):base;
+ throw {code:(last&&last.code)||'failed',message:why,tried:tried};
 }
 async function aiJson(prompt,o){return chain(prompt,Object.assign({mode:'json'},o||{}))}
 async function aiText(prompt,o){return chain(prompt,Object.assign({mode:'text'},o||{}))}
@@ -2984,9 +2987,14 @@ const CHAT_RULES='أنت معلم الطالب الخاص. عندك: بيانا�
 let turns=[],busy=false;
 function addMsg(k,t){const d=document.createElement('div');d.className='msg '+k;d.dir='auto';if(k==='u')d.textContent=t;else d.innerHTML=t;$('#ch_l').appendChild(d);d.scrollIntoView({block:'nearest'});return d}
 async function chatSend(text){
- text=(text||$('#ch_i').value).trim();if(!text||busy)return;
+ text=(text||$('#ch_i').value).trim();
+ const imgs=(window.__pendingImgs||[]).slice();
+ if(!text&&!imgs.length)return;
+ if(!text)text='اقرا الصورة دي واشرحها';
+ if(busy)return;
  $('#ch_i').value='';busy=true;$('#ch_s').textContent='';
- addMsg('u',text);turns.push({role:'user',content:text});chatSaveTurns();
+ addMsg('u',text+(imgs.length?' 📎':''));turns.push({role:'user',content:text});chatSaveTurns();
+ if(imgs.length){window.__pendingImgs=[];try{window.imgChip&&window.imgChip()}catch(e){}}
  const el=addMsg('a','<span class="mut">بيدور في محاضراتك…</span>');
  try{
   const idx=await chatIndex();
@@ -2995,12 +3003,13 @@ async function chatSend(text){
   const hits=chatPick(pool,text,6);
   const prev=turns.slice(-7,-1).map(t=>(t.role==='user'?'الطالب: ':'أنت: ')+String(t.content).slice(0,300)).join('\n');
   const ns=chatNotes().map(x=>'- '+x.t).join('\n');
-  const prompt=CHAT_RULES+'\n\nحالته:\n'+progressBlock()+'\nملاحظاتك عنه:\n'+(ns||'مفيش')+
+  const imgNote=imgs.length?'\n\nمعه صورة بعتها من الجهاز (مش من ملفاته المحفوظة). اقرا اللي فيها حرفيًا: لو صفحة من دفتره اشرح محتواها، ولو مسألة حلها خطوة بخطوة، ولو فيها كتابة بخط اليد فكّها الأول. متقولش إن الصورة من محاضراته.':'' ;
+  const prompt=CHAT_RULES+imgNote+'\n\nحالته:\n'+progressBlock()+'\nملاحظاتك عنه:\n'+(ns||'مفيش')+
    (prev?'\nآخر الحوار:\n'+prev:'')+
    '\n\n'+(hits.length?('المقتطفات من محاضراته:\n'+hits.map((c,i)=>'['+(i+1)+'] ('+c.doc+(c.page?' — صفحة '+c.page:'')+') '+c.text).join('\n\n')):'مفيش مقتطف مطابق في محاضراته.')+
    '\n\nسؤال الطالب: '+text;
   ctl=new AbortController();
-  const r=await window.__aiJson(prompt,{task:'big',effort:'medium',signal:ctl.signal,st:$('#ch_s')});
+  const r=await window.__aiJson(prompt,{task:'big',effort:'medium',signal:ctl.signal,st:$('#ch_s'),...(imgs.length?{imgs:imgs,timeoutMs:60000}:{})});
   const srcs=[];
   (Array.isArray(r.sources)?r.sources:[]).forEach(x=>{
    const n=+((x&&x.n)||0),c=hits[n-1];if(!c)return;
@@ -3255,7 +3264,7 @@ $('#ad_r').checked=store.get('adhR',true);$('#ad_r').onchange=e=>{store.set('adh
 renderAdh();renderAdhHome();
 
 /* ---------- التحديث من داخل التطبيق ---------- */
-const APP_VER='3.11.2', REPO='omaramory7r-afk/smart-study-life-companion-';
+const APP_VER='3.12.0', REPO='omaramory7r-afk/smart-study-life-companion-';
 function myVer(){try{const n=window.RafiqAndroid;if(n&&n.appVersion){const v=String(n.appVersion()||'');if(v)return v}}catch(e){}return APP_VER}
 function httpText(u){const n=window.RafiqAndroid;
  if(n&&n.httpGet){const r=n.httpGet(u);if(r==null||/^error/i.test(String(r)))throw new Error('net');return Promise.resolve(String(r))}
@@ -6970,19 +6979,20 @@ function wbMain(el){
  const aim=store.get('aim','max');
  const modelName=aim==='fast'?'سريع':aim==='mid'?'متوازن':'دقيق (Auto)';
  const sd=store.get('subDocs',{})||{};
- const nDocs=Object.keys(sd).reduce((t,k)=>t+((sd[k]||[]).length),0);
+ let nDocs=Object.keys(sd).reduce((t,k)=>t+((sd[k]||[]).length),0);
  el.querySelector('.in').innerHTML='<div style="text-align:center;font-weight:700;margin-bottom:6px">إضافة</div>'
   +'<div class="wbRow3"><button data-a="cam">📷<span>كاميرا</span></button><button data-a="photos">🖼️<span>صور</span></button><button data-a="files">📄<span>ملفات</span></button></div>'
   +'<div class="wbGrid">'
   +'<button data-a="exam">📝 امتحان</button><button data-a="pod">🎧 بودكاست</button>'
   +'<button data-a="cards">🗂️ بطاقات تعليمية</button><button data-a="wb">🖊️ درس السبورة</button>'
   +'<button data-a="doc">📃 مستند</button><button data-a="img">🖼️ صورة</button></div>'
-  +'<div class="wbBox"><button id="wbSrcRow"><span>المصادر</span><span class="mut">'+(nDocs?nAr(nDocs)+' ملف ›':'مفيش ملفات ›')+'</span></button>'
+  +'<div class="wbBox"><button id="wbSrcRow"><span>المصادر</span><span class="mut" id="wbSrcN">'+(nDocs?nAr(nDocs)+' ملف ›':'…')+'</span></button>'
   +'<button id="wbModelRow"><span>الموديل</span><span class="mut">'+modelName+' ›</span></button></div>'
   +'<div class="row" style="margin-top:10px"><button class="ghost sm fit" id="wbShut">إغلاق</button></div>';
  el.querySelector('#wbShut').onclick=()=>el.classList.remove('on');
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>wbAct(b.dataset.a,el));
  el.querySelector('#wbSrcRow').onclick=()=>wbSources(el);
+ try{wbDocs().then(ds=>{const n=document.getElementById('wbSrcN');if(n)n.textContent=(ds&&ds.length)?(nAr(ds.length)+' ملف ›'):'مفيش ملفات ›'}).catch(()=>{})}catch(e){}
  el.querySelector('#wbModelRow').onclick=()=>wbModel(el);
 }
 function wbAct(a,el){
@@ -6993,8 +7003,74 @@ function wbAct(a,el){
  if(a==='wb'){close();wbNewFlow();return}
  if(a==='files'){const f=document.getElementById('wbF');if(f)f.click();return}
  if(a==='cam'||a==='photos'||a==='img'){const f=document.getElementById('wbI');if(f)f.click();return}
- if(a==='pod'){close();toast('البودكاست لسه مش في النسخة دي — الشغال دلوقتي: درس السبورة والامتحان والبطاقات والمستند.');return}
+ if(a==='pod'){close();go('mind');setTimeout(()=>{try{if(typeof podNew==='function')podNew()}catch(e){}},120);return}
 }
+/* ---------- اختار تعمل إيه بالملف بعد ما اترفع (زي شيت الإضافة في Klar) ---------- */
+function addChooser(d){
+ let sh=document.getElementById('addPick');
+ if(!sh){sh=document.createElement('div');sh.id='addPick';sh.className='qsheet';sh.style.zIndex=97;document.body.appendChild(sh)}
+ const pgN=(d.pages&&d.pages.length)||0;
+ sh.innerHTML='<div class="qsheet-in" style="max-width:560px"><div class="qsheet-h">تعمل إيه في «'+esc(String(d.name||'').slice(0,60))+'»؟</div>'
+  +'<div class="mut" style="font-size:12px;padding:0 4px 8px">'+nAr(pgN)+' صفحة محفوظة في مصادرك — كل حاجة بتتولّد من الصفحات دي بس.</div>'
+  +'<div class="wbGrid">'
+  +'<button data-k="wb">🖊️ درس السبورة</button><button data-k="pod">🎧 بودكاست</button>'
+  +'<button data-k="cards">🗂️ بطاقات تعليمية</button><button data-k="exam">📝 امتحان</button>'
+  +'<button data-k="doc">📃 افتح المستند</button></div>'
+  +'<div class="mut" id="addPickSt" style="font-size:12px;padding:6px 4px"></div>'
+  +'<div class="row" style="margin-top:8px"><button class="ghost sm fit" id="addPickX">إغلاق</button></div></div>';
+ sh.style.display='flex';
+ const st=()=>document.getElementById('addPickSt');
+ document.getElementById('addPickX').onclick=()=>{sh.style.display='none'};
+ sh.querySelectorAll('[data-k]').forEach(b=>b.onclick=async()=>{
+  const k=b.dataset.k;
+  if(k==='wb'){sh.style.display='none';const t=st();
+   try{const l=await wbGen(d,0,null);wbHome();wbOpen(l)}
+   catch(e){toast(errMsg(e))}return}
+  if(k==='pod'){sh.style.display='none';go('mind');setTimeout(()=>{try{podNew()}catch(e){}},120);return}
+  if(k==='cards'){sh.style.display='none';go('cards');setTimeout(()=>{const sel=document.getElementById('gcDoc');if(sel){sel.value=d.id;try{sel.onchange&&sel.onchange()}catch(e){}}},150);return}
+  if(k==='exam'){sh.style.display='none';go('quiz');setTimeout(()=>{
+    const t=document.getElementById('qs');if(t){t.value=String(d.text||'').slice(0,12000);try{t.dispatchEvent(new Event('input'))}catch(e){}}
+   },150);return}
+  if(k==='doc'){sh.style.display='none';try{srcOpen({doc:d.name,page:1,quote:''})}catch(e){go('lib')}return}
+ });
+ return sh;
+}
+window.addChooser=addChooser;
+
+/* ---------- صورة من الكاميرا أو المعرض: بتتربط بالشات وبتروح للمزوّد مع السؤال ---------- */
+window.__pendingImgs=window.__pendingImgs||[];
+function imgChip(){
+ let el=document.getElementById('ch_imgchip');
+ if(!el){
+  const host=document.querySelector('#a-chat .card')||document.querySelector('#a-chat');
+  if(!host)return;
+  el=document.createElement('div');el.id='ch_imgchip';el.className='row';
+  el.style.cssText='display:none;gap:8px;align-items:center;margin-bottom:6px';
+  const ta=document.getElementById('ch_i');
+  if(ta&&ta.parentNode)ta.parentNode.insertBefore(el,ta);else host.appendChild(el);
+ }
+ el.innerHTML='';
+ const cur=window.__pendingImgs;
+ if(!cur.length){el.style.display='none';return}
+ el.style.display='flex';
+ const n=document.createElement('span');n.className='mut';n.style.fontSize='12px';
+ n.textContent='📎 '+nAr(cur.length)+' صورة جاهزة — اكتب سؤالك أو ابعت زي ما هو';
+ const x=document.createElement('button');x.className='ghost sm';x.textContent='شيل';
+ x.onclick=()=>{window.__pendingImgs=[];imgChip()};
+ el.appendChild(n);el.appendChild(x);
+}
+async function imgAttach(file){
+ try{
+  const parts=await imgsToParts([file]);
+  if(!parts.length){toast('مقدرتش أقرا الصورة');return}
+  window.__pendingImgs=window.__pendingImgs.concat(parts).slice(0,3);
+  try{go('asst')}catch(e){}
+  setTimeout(()=>{imgChip();const i=document.getElementById('ch_i');if(i)i.focus()},150);
+  toast('الصورة جاهزة — اكتب سؤالك أو ابعت');
+ }catch(e){toast('مقدرتش أقرا الصورة')}
+}
+window.imgAttach=imgAttach;window.imgChip=imgChip;
+
 function wbSheet(){
  let el=document.getElementById('wbSheet');
  if(!el){
@@ -7004,7 +7080,7 @@ function wbSheet(){
   el.addEventListener('click',e=>{if(e.target===el)el.classList.remove('on')});
   el.querySelector('#wbI').onchange=e=>{
    const f=e.target.files&&e.target.files[0];e.target.value='';el.classList.remove('on');
-   if(f)toast('قراءة الصور لسه مش متاحة في النسخة دي — ارفع PDF أو نص، أو اعمل درس سبورة من ملف محفوظ.');
+   if(f)imgAttach(f);
   };
   el.querySelector('#wbF').onchange=async e=>{
    const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
@@ -7019,9 +7095,7 @@ function wbSheet(){
     toast('اتحفظ: '+ok[0].name);
     const docs=await wbDocs();
     const d=docs.find(x=>x.name===ok[0].name)||docs[0];
-    if(d){tmp.textContent='بجهّز درس سبورة من أول صفحة…';document.body.appendChild(tmp);
-     try{const l=await wbGen(d,0,null);tmp.remove();wbHome();wbOpen(l)}
-     catch(err){tmp.remove();toast(errMsg(err))}}
+    if(d)addChooser(d);
    }catch(err){try{tmp.remove()}catch(e){}toast('تعذّر قراءة الملف')}
   };
  }
