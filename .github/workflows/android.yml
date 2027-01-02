@@ -46,10 +46,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 8.13 هو أقل Gradle يقبل AGP 8.13 (اللي بيبني compileSdk 36).
       - uses: gradle/actions/setup-gradle@v4
         if: steps.guard.outputs.ok == 'true'
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.13'
 
       - name: Stage the web app inside the APK
         if: steps.guard.outputs.ok == 'true'
@@ -69,7 +70,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/keystore/rafiq.jks
           ls -l android/keystore/rafiq.jks
 
-      - name: Build signed APKs
+      # bundleRelease بيطلع AAB لـ Google Play، وassembleRelease بيفضل للـ APK
+      # اللي بيتنزّل من صفحة الإصدارات.
+      - name: Build signed APKs and the Play bundle
         if: steps.guard.outputs.ok == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -81,7 +84,7 @@ jobs:
             echo "signing secrets are missing"; exit 1
           fi
           set +e
-          gradle -p android clean assembleRelease assembleDebug --no-daemon --no-build-cache > build.log 2>&1
+          gradle -p android clean assembleRelease assembleDebug bundleRelease --no-daemon --no-build-cache > build.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
             echo "================ FIRST ERRORS ================"
@@ -114,11 +117,39 @@ jobs:
           echo "SHA=$(sha256sum rafiq-study-app.apk | cut -d' ' -f1)" >> $GITHUB_ENV
           echo "CERT=$(unzip -p rafiq-study-app.apk META-INF/CERT.RSA > /tmp/c.der 2>/dev/null; keytool -printcert -file /tmp/c.der 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: //')" >> $GITHUB_ENV
 
+      # الـ AAB لازم يكون موجود ومتوقّع، وبنوقّف البيلد لو مش كده.
+      - name: Verify the Play bundle (AAB)
+        if: steps.guard.outputs.ok == 'true'
+        run: |
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          if [ ! -s "$AAB" ]; then echo "AAB was not produced at $AAB"; exit 1; fi
+          cp "$AAB" lumen-release.aab
+          set +e
+          jarsigner -verify -verbose -certs lumen-release.aab > aab-verify.log 2>&1
+          set -e
+          if ! grep -q 'jar verified' aab-verify.log; then
+            echo "AAB signature check failed"
+            tail -40 aab-verify.log
+            exit 1
+          fi
+          unzip -l lumen-release.aab | grep -q 'base/manifest/AndroidManifest.xml' || {
+            echo "AAB has no base/manifest/AndroidManifest.xml"; exit 1; }
+          echo "AAB_VERIFIED=$(grep -m1 'jar verified' aab-verify.log)" >> $GITHUB_ENV
+          echo "AAB_SIZE=$(stat -c%s lumen-release.aab)" >> $GITHUB_ENV
+          echo "AAB_SHA=$(sha256sum lumen-release.aab | cut -d' ' -f1)" >> $GITHUB_ENV
+
       - uses: actions/upload-artifact@v4
         if: steps.guard.outputs.ok == 'true'
         with:
           name: rafiq-study-app-apk
           path: rafiq-study-app.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: steps.guard.outputs.ok == 'true'
+        with:
+          name: lumen-release-aab
+          path: lumen-release.aab
           if-no-files-found: error
 
       - name: Publish a release with the APK
@@ -139,3 +170,8 @@ jobs:
           echo "- sha256: $SHA" >> $GITHUB_STEP_SUMMARY
           echo "- certificate sha256: $CERT" >> $GITHUB_STEP_SUMMARY
           echo "- url: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
+          echo "### Play bundle (AAB)" >> $GITHUB_STEP_SUMMARY
+          echo "- artifact: lumen-release-aab" >> $GITHUB_STEP_SUMMARY
+          echo "- size: $AAB_SIZE bytes" >> $GITHUB_STEP_SUMMARY
+          echo "- sha256: $AAB_SHA" >> $GITHUB_STEP_SUMMARY
+          echo "- signature: $AAB_VERIFIED" >> $GITHUB_STEP_SUMMARY
