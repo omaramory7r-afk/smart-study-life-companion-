@@ -173,6 +173,24 @@ public class MainActivity extends Activity {
             }
         });
 
+        /* أندرويد 15 (API 35) بقى بيفرض الرسم تحت أشرطة النظام (edge-to-edge) على أي
+           تطبيق targetSdk بتاعه 35 أو أكتر، ومفيش طريقة ترجع لتحت. بدل ما المحتوى
+           يتغطى بشريط الحالة، بنحط هوامش النظام كـ padding على الـ WebView نفسه،
+           فالواجهة تفضل بالظبط زي ما هي على أندرويد 14 وأقل. */
+        if (Build.VERSION.SDK_INT >= 35) {
+            getWindow().setDecorFitsSystemWindows(false);
+            web.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+                @Override
+                public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets insets) {
+                    android.graphics.Insets bars = insets.getInsets(
+                            android.view.WindowInsets.Type.systemBars()
+                                    | android.view.WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
+                    v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                    return android.view.WindowInsets.CONSUMED;
+                }
+            });
+        }
         setContentView(web);
         String startTab = tabFrom(getIntent());
         web.loadUrl(startTab == null
